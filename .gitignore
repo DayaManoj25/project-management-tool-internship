@@ -19,3 +19,6 @@ Thumbs.db
 
 # Test coverage reports
 coverage/
+
+# Personal interview-prep notes (kept local, not published)
+interview-notes/
