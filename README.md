@@ -8,9 +8,36 @@ A containerized project and team management platform: projects, kanban tasks, te
 
 - [x] Step 1: Repo skeleton + backend health endpoint
 - [x] Step 2: Dockerize the backend
-- [ ] Step 3: Docker Compose with Postgres and Redis
+- [x] Step 3: Docker Compose with Postgres and Redis
+- [ ] Step 4: Frontend + Nginx reverse proxy
 
-## Run the backend with Docker
+## Quick start (whole stack)
+
+Requirements: Docker Desktop
+
+```bash
+docker compose up -d --build     # build and start everything in the background
+docker compose ps                # all services should say "(healthy)"
+docker compose logs -f backend   # follow backend logs
+docker compose down              # stop (data is kept in volumes)
+docker compose down -v           # stop AND delete all data
+```
+
+Then open http://localhost:4000/api/v1/health.
+
+No `.env` file is needed for a local demo; every variable has a default. To customize, `cp .env.example .env` and edit it.
+
+| Service | Image | Purpose |
+|---|---|---|
+| postgres | postgres:16-alpine | Main database (data in the `postgres_data` volume) |
+| redis | redis:7-alpine | Job queue store for background jobs (data in the `redis_data` volume) |
+| backend | built from `backend/Dockerfile` | Express REST API |
+
+Design notes:
+- **Startup order:** `depends_on` with `condition: service_healthy` makes the backend wait until Postgres and Redis pass their health checks, not just until their containers start.
+- **Private database:** Postgres and Redis publish no ports, so only other containers on the Compose network can reach them (by service name, e.g. `postgres:5432`).
+
+## Run only the backend with Docker
 
 Requirements: Docker Desktop
 

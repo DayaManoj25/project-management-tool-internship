@@ -1,0 +1,87 @@
+# TeamFlow: production-like stack.
+# Start everything:  docker compose up -d --build
+# Stop everything:   docker compose down
+#
+# Values like ${POSTGRES_PASSWORD:-teamflow} mean:
+#   "use POSTGRES_PASSWORD from the .env file if set, otherwise use 'teamflow'".
+# The defaults make `docker compose up` work with zero setup for local demos.
+# For a real deployment, set strong values in .env (see .env.example).
+
+name: teamflow
+
+services:
+  # ---------------------------------------------------------------
+  # PostgreSQL: the main database (users, projects, tasks, leave...)
+  # ---------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      # The official image reads these on FIRST start to create the DB and user.
+      POSTGRES_USER: ${POSTGRES_USER:-teamflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-teamflow}
+      POSTGRES_DB: ${POSTGRES_DB:-teamflow}
+    volumes:
+      # Named volume: data lives outside the container, so it survives
+      # `docker compose down` and container re-creation.
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # pg_isready ships with Postgres and answers "accepting connections?"
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # No "ports:" on purpose: the database is only reachable by other
+    # containers on the internal network, not from the internet.
+
+  # ---------------------------------------------------------------
+  # Redis: in-memory store, used later for background job queues (BullMQ)
+  # ---------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # --appendonly yes: also write data to disk so queued jobs survive restarts
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"] # healthy when it replies PONG
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------
+  # Backend: our Express API (built from backend/Dockerfile)
+  # ---------------------------------------------------------------
+  backend:
+    build: ./backend
+    image: teamflow-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      # Containers find each other by SERVICE NAME: "postgres" and "redis"
+      # are hostnames on the Compose network (Docker's built-in DNS).
+      DATABASE_URL: postgresql://${POSTGRES_USER:-teamflow}:${POSTGRES_PASSWORD:-teamflow}@postgres:5432/${POSTGRES_DB:-teamflow}
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      # Wait until the database and Redis are HEALTHY, not just "started".
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # wget is included in Alpine (busybox). Fails if /health doesn't answer.
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    ports:
+      # Temporary: published so we can test in the browser.
+      # In Step 4, Nginx becomes the only public entry point.
+      - "4000:4000"
+
+volumes:
+  postgres_data:
+  redis_data:
