@@ -1,0 +1,21 @@
+# Dependencies (re-created with `npm install`, never committed)
+node_modules/
+
+# Build output (re-created with `npm run build`)
+dist/
+build/
+
+# Secrets: real environment files must never be committed (.env.example is fine)
+.env
+.env.*
+!.env.example
+
+# Logs and OS/editor junk
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test coverage reports
+coverage/
