@@ -7,10 +7,23 @@ A containerized project and team management platform: projects, kanban tasks, te
 ## Current status
 
 - [x] Step 1: Repo skeleton + backend health endpoint
-- [ ] Step 2: Dockerize the backend
+- [x] Step 2: Dockerize the backend
 - [ ] Step 3: Docker Compose with Postgres and Redis
 
-## Run the backend locally
+## Run the backend with Docker
+
+Requirements: Docker Desktop
+
+```bash
+docker build -t teamflow-backend ./backend
+docker run --rm -p 4000:4000 teamflow-backend
+```
+
+Then open http://localhost:4000/api/v1/health.
+
+The image uses a **multi-stage build**: stage 1 compiles TypeScript with dev tools; stage 2 copies only the compiled JavaScript and production dependencies, and runs as the non-root `node` user.
+
+## Run the backend locally (without Docker)
 
 Requirements: Node.js 22+
 

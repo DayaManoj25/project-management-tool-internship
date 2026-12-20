@@ -1,0 +1,16 @@
+# Files Docker should NOT send into the build.
+# Smaller build context = faster builds, and no secrets leak into images.
+
+# Installed inside the image with `npm ci`; the Windows copy would be wrong for Linux anyway
+node_modules
+# Built inside the image
+dist
+# Secrets must never be baked into an image
+.env
+.env.*
+# Not needed to run the app
+.git
+*.log
+coverage
+Dockerfile
+.dockerignore
