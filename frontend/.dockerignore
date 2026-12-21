@@ -1,0 +1,13 @@
+# Installed inside the image with `npm ci`
+node_modules
+# Built inside the image
+dist
+# Never bake secrets into images
+.env
+.env.*
+# Not needed for the build
+.git
+*.log
+coverage
+Dockerfile
+.dockerignore

@@ -1,5 +1,5 @@
 # TeamFlow: production-like stack.
-# Start everything:  docker compose up -d --build
+# Start everything:  docker compose up -d --build   then open http://localhost
 # Stop everything:   docker compose down
 #
 # Values like ${POSTGRES_PASSWORD:-teamflow} mean:
@@ -77,10 +77,34 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+    # No "ports:": the backend is private. Browsers reach it only through Nginx.
+
+  # ---------------------------------------------------------------
+  # Nginx: the single public entry point (reverse proxy).
+  # Image = built React files + Nginx (see frontend/Dockerfile).
+  # ---------------------------------------------------------------
+  nginx:
+    build: ./frontend
+    image: teamflow-frontend
+    restart: unless-stopped
+    volumes:
+      # Our proxy config replaces Nginx's default site config.
+      # ":ro" = read-only: the container can't change it.
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      # Nginx looks up "backend" when it starts, so the backend must exist first.
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # 127.0.0.1, not "localhost": in Alpine, localhost resolves to IPv6 (::1)
+      # first, but Nginx here listens on IPv4 only -> "connection refused".
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     ports:
-      # Temporary: published so we can test in the browser.
-      # In Step 4, Nginx becomes the only public entry point.
-      - "4000:4000"
+      # host:container. Open http://localhost (port 80 is the default for http).
+      - "${HTTP_PORT:-80}:80"
 
 volumes:
   postgres_data:
