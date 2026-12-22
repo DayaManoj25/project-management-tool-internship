@@ -1,0 +1,7 @@
+{
+  // Editor-only: VS Code picks the nearest tsconfig.json to each file. Without
+  // this, test files fall under ../tsconfig.json (build config, no Jest types)
+  // and show false "Cannot find name 'describe'" errors.
+  // "include" paths stay relative to tsconfig.test.json, where they are defined.
+  "extends": "../tsconfig.test.json"
+}
