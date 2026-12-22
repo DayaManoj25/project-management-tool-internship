@@ -1,0 +1,18 @@
+// Jest = test runner. Supertest (used inside the tests) sends HTTP requests
+// to our Express app without starting a real server.
+/** @type {import('jest').Config} */
+module.exports = {
+  testEnvironment: 'node',
+  roots: ['<rootDir>/test'],
+  // SWC compiles TypeScript to JavaScript very fast for the tests
+  // (type errors are caught separately by `tsc --noEmit`).
+  transform: { '^.+\\.ts$': '@swc/jest' },
+  // The generated Prisma client imports "./enums.js" while the file on disk is
+  // enums.ts; map ".js" imports back to the TypeScript file.
+  moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
+  // Runs ONCE before all tests: create + migrate the test database
+  globalSetup: '<rootDir>/test/global-setup.ts',
+  // Runs before EACH test file: point the app at the test database
+  setupFiles: ['<rootDir>/test/setup-env.ts'],
+  collectCoverageFrom: ['src/**/*.ts', '!src/generated/**', '!src/server.ts', '!src/types/**'],
+};

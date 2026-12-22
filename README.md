@@ -12,7 +12,8 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 4: Frontend + Nginx reverse proxy
 - [x] Step 5: Dev setup (hot reload), Makefile
 - [x] Step 6: Prisma schema, migrations, seed data
-- [ ] Step 7: Authentication (JWT access + refresh tokens)
+- [x] Step 7: Authentication (JWT access + refresh tokens), first tests
+- [ ] Step 8: Roles & permissions, security middleware
 
 ## Quick start
 
@@ -25,6 +26,8 @@ Requirements: Docker Desktop, and `make` (optional, for the shortcuts below).
 | `make down` | Stop everything (data is kept) | |
 | `make logs` | Follow logs of all services | |
 | `make ps` | Show services and health | |
+| `make test` | Run backend tests (needs `make dev` running; uses a separate `teamflow_test` DB) | |
+| `make test-coverage` | Tests + coverage report | |
 | `make seed` | Wipe and re-create the demo data | |
 | `make migrate name=xyz` | Create + apply a migration after editing `schema.prisma` (dev) | |
 | `make db-shell` | SQL prompt inside Postgres (`\q` to exit) | |
@@ -97,6 +100,28 @@ Browser ──► Nginx :80 ──┬── /            → React build (static
                                      ▲
               migrate (one-off) ─────┘  migrations + seed, runs before backend
 ```
+
+## API
+
+Base URL: `/api/v1`. Errors always use one format:
+`{ "error": { "code": "INVALID_CREDENTIALS", "message": "...", "details": [...] } }`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/health` | | Liveness + database check (503 if DB down) |
+| POST | `/auth/register` | | Create a MEMBER account → access token + refresh cookie |
+| POST | `/auth/login` | | Log in → access token + refresh cookie (rate limited) |
+| POST | `/auth/refresh` | cookie | New access token; rotates the refresh token |
+| POST | `/auth/logout` | cookie | Revoke the refresh token, clear the cookie |
+| GET | `/auth/me` | Bearer | Current user |
+
+### Authentication design
+
+- **Access token:** JWT (HS256), 15 minutes, sent as `Authorization: Bearer <token>`. Stateless: verified by signature, no DB lookup. The frontend keeps it in memory only.
+- **Refresh token:** 32 random bytes in an `httpOnly`, `SameSite=Strict` cookie limited to `/api/v1/auth`, valid 7 days. Stored in the DB as a SHA-256 hash, so it can be revoked (logout).
+- **Rotation + reuse detection:** every refresh replaces the refresh token. If an already-used token shows up again (likely stolen), all of that user's sessions are revoked.
+- **Passwords:** bcrypt (cost 10). Login returns the same error, after the same bcrypt work, for unknown emails and wrong passwords (no account enumeration). Max 72 bytes (bcrypt limit).
+- **Rate limiting:** 10 login/register attempts per IP per 15 minutes (`trust proxy` so the real client IP behind Nginx is used).
 
 ## Database
 

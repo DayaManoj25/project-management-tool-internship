@@ -88,6 +88,14 @@ services:
       PORT: 4000
       DATABASE_URL: *database-url
       REDIS_URL: redis://redis:6379
+      # Signs login tokens. The default is ONLY for local demos: anyone can read
+      # it here on GitHub. A real deployment MUST set its own random value in .env.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-demo-only-insecure-jwt-secret-change-me}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
+      # "true" once the site is served over HTTPS (cookies then never travel unencrypted)
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
     depends_on:
       # Wait until the database and Redis are HEALTHY, not just "started",
       # and until the migrate container has FINISHED with exit code 0.

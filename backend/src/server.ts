@@ -1,9 +1,10 @@
 import { createApp } from './app';
+import { env } from './config/env';
 import { prisma } from './db/prisma';
 
-// Read the port from an environment variable so Docker/hosting can choose it;
-// fall back to 4000 for local development.
-const PORT = Number(process.env.PORT) || 4000;
+// The port comes from the validated environment (env.ts) so Docker/hosting can
+// choose it; it defaults to 4000.
+const PORT = env.PORT;
 
 const app = createApp();
 

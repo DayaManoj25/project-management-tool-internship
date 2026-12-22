@@ -85,6 +85,7 @@ model User {
   assignedTasks   Task[]          @relation("TaskAssignee")
   reportedTasks   Task[]          @relation("TaskReporter")
   comments        Comment[]
+  refreshTokens   RefreshToken[]
 
   @@map("users")
 }
@@ -244,4 +245,24 @@ model Comment {
   @@index([taskId])
   @@index([userId])
   @@map("comments")
+}
+
+// ---------------------------------------------------------------------
+// Refresh tokens (Step 7: authentication)
+// One row per login session. We store only a SHA-256 HASH of the token:
+// if the database leaks, the attacker can't use the hashes to log in.
+// A row lets us REVOKE a session (logout) and detect stolen tokens.
+// ---------------------------------------------------------------------
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") // SHA-256 of the random token
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at") // set on logout or when rotated
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
 }

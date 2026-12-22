@@ -5,7 +5,7 @@
 #           <TAB>command        <- the indent MUST be a real TAB character
 #
 # .PHONY tells make these are command names, not files to build.
-.PHONY: help dev up down logs ps test seed migrate db-shell clean
+.PHONY: help dev up down logs ps test test-coverage seed migrate db-shell clean
 
 # Base command for the production-like stack
 COMPOSE = docker compose
@@ -26,7 +26,8 @@ help:
 	@echo   make down   - stop everything - data is kept
 	@echo   make logs   - follow logs of all services - Ctrl+C to exit
 	@echo   make ps     - show running services and health
-	@echo   make test   - run tests
+	@echo   make test   - run backend tests - needs make dev running
+	@echo   make test-coverage - tests plus a coverage report
 	@echo   make seed   - WIPE and re-create the demo data
 	@echo   make migrate name=xyz - create a migration after editing schema.prisma - dev only
 	@echo   make db-shell - open a SQL prompt inside Postgres - type \q to exit
@@ -54,9 +55,14 @@ logs:
 ps:
 	$(ALL) ps
 
-# Placeholders until the features exist
+# Runs the backend tests inside the running DEV backend container (start it
+# with `make dev` first). Tests use a separate database, teamflow_test, so
+# your demo data is never touched.
 test:
-	@echo No tests yet. Backend tests are added in Step 9.
+	$(COMPOSE) exec backend npm test
+
+test-coverage:
+	$(COMPOSE) exec backend npm run test:coverage
 
 # Wipes all data and re-seeds. (On normal startup the seed only runs if the
 # database is empty, so your own test data survives restarts.)
