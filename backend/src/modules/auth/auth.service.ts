@@ -1,6 +1,7 @@
 import { prisma } from '../../db/prisma';
 import type { Role } from '../../generated/prisma/client';
 import { conflict, unauthorized } from '../../lib/errors';
+import { publicUserFields } from '../users/user.fields';
 import type { LoginInput, RegisterInput } from './auth.schemas';
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
 import {
@@ -13,17 +14,6 @@ import {
 // The SERVICE layer holds the business logic. It knows nothing about HTTP
 // (no req/res); it takes plain data and returns plain data or throws AppError.
 // That keeps it easy to test and reuse.
-
-// Fields that are safe to send to the client. passwordHash is NEVER included.
-const publicUserFields = {
-  id: true,
-  name: true,
-  email: true,
-  role: true,
-  avatarUrl: true,
-  status: true,
-  createdAt: true,
-} as const;
 
 // Issue a new access token + refresh token pair for a user (= a login session).
 async function createSession(user: { id: number; role: Role }) {

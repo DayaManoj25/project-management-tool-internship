@@ -1,9 +1,13 @@
 import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import { env } from './config/env';
 import { prisma } from './db/prisma';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
+import { requestLogger } from './middleware/request-logger';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createUsersRouter } from './modules/users/users.routes';
 
 export interface AppOptions {
   // Tests pass a high limit so many logins in a row don't hit the rate limiter
@@ -16,12 +20,33 @@ export interface AppOptions {
 export function createApp(options: AppOptions = {}) {
   const app = express();
 
-  // We run behind ONE proxy (Nginx in prod, Vite in dev). Trusting it makes
-  // req.ip the REAL client IP from X-Forwarded-For, so rate limiting counts
-  // per user, not "everyone = the proxy's IP".
+  // We run behind ONE proxy (Nginx in prod, Vite in dev). Each appends the
+  // client's address to X-Forwarded-For; trusting exactly one hop makes req.ip
+  // that REAL client IP, so rate limiting counts per user, not "everyone = the
+  // proxy's IP". (Only the LAST entry is trusted: anything before it was sent
+  // by the client and could be fake.)
   app.set('trust proxy', 1);
 
-  // Parse JSON request bodies (max 100 kB) so handlers can read req.body.
+  // ORDER MATTERS: middleware runs top to bottom for every request.
+
+  // 1. Logging first, so EVERY request is logged (and gets a request ID),
+  //    including ones rejected by the middleware below.
+  app.use(requestLogger);
+
+  // 2. Helmet: sets security-related HTTP response headers, e.g.
+  //    X-Content-Type-Options: nosniff   (browser must not guess file types)
+  //    Strict-Transport-Security         (use HTTPS only, once on HTTPS)
+  //    X-Frame-Options / CSP frame-ancestors (page can't be embedded = no clickjacking)
+  //    and REMOVES "X-Powered-By: Express" (don't advertise what we run).
+  app.use(helmet());
+
+  // 3. CORS: browsers block a page on site A from reading responses of API B,
+  //    unless B says "A is allowed" (Access-Control-Allow-Origin). Only the
+  //    origins listed in CORS_ORIGINS get that answer. credentials: true lets
+  //    those sites send cookies (needed for the refresh-token cookie).
+  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+
+  // 4. Parse JSON request bodies (max 100 kB) so handlers can read req.body.
   app.use(express.json({ limit: '100kb' }));
   // Parse the Cookie header so handlers can read req.cookies (refresh token).
   app.use(cookieParser());
@@ -30,11 +55,14 @@ export function createApp(options: AppOptions = {}) {
   // Docker calls this to decide whether the container is healthy.
   // If the database is down we return 503 (Service Unavailable), so Docker
   // marks the backend unhealthy instead of pretending everything is fine.
-  app.get('/api/v1/health', async (_req, res) => {
+  app.get('/api/v1/health', async (req, res) => {
     try {
       await prisma.$queryRaw`SELECT 1`; // cheapest possible query
       res.json({ status: 'ok', database: 'up', timestamp: new Date().toISOString() });
-    } catch {
+    } catch (err) {
+      // Health requests are not auto-logged (too noisy), so log failures here:
+      // otherwise an outage would leave no trace in the backend logs.
+      req.log.error({ err }, 'Health check failed: database unreachable');
       res.status(503).json({ status: 'error', database: 'down', timestamp: new Date().toISOString() });
     }
   });
@@ -44,6 +72,7 @@ export function createApp(options: AppOptions = {}) {
     '/api/v1/auth',
     createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
   );
+  app.use('/api/v1/users', createUsersRouter());
 
   // Must come AFTER all routes: unmatched URLs -> 404, thrown errors -> JSON
   app.use(notFoundHandler);

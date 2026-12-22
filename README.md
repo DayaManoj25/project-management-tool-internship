@@ -13,7 +13,8 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 5: Dev setup (hot reload), Makefile
 - [x] Step 6: Prisma schema, migrations, seed data
 - [x] Step 7: Authentication (JWT access + refresh tokens), first tests
-- [ ] Step 8: Roles & permissions, security middleware
+- [x] Step 8: Roles & permissions, security middleware (Helmet, CORS, request logging)
+- [ ] Step 9: Workspaces, projects and tasks API
 
 ## Quick start
 
@@ -114,14 +115,44 @@ Base URL: `/api/v1`. Errors always use one format:
 | POST | `/auth/refresh` | cookie | New access token; rotates the refresh token |
 | POST | `/auth/logout` | cookie | Revoke the refresh token, clear the cookie |
 | GET | `/auth/me` | Bearer | Current user |
+| GET | `/users?search=&role=&page=&pageSize=` | Bearer | Company directory: search by name/email, filter by role, paginated (max 100 per page) |
+| GET | `/users/:id` | Bearer | One user |
+| PATCH | `/users/:id/role` | Bearer, **ADMIN** | Change a user's global role (not your own) |
+
+Every response carries an `X-Request-Id` header; the same ID is on the backend's log line for that request.
 
 ### Authentication design
 
-- **Access token:** JWT (HS256), 15 minutes, sent as `Authorization: Bearer <token>`. Stateless: verified by signature, no DB lookup. The frontend keeps it in memory only.
+- **Access token:** JWT (HS256), 15 minutes, sent as `Authorization: Bearer <token>`. Its signature proves *who* the user is; their *role* is then read fresh from the database (one primary-key lookup), so a demotion applies immediately instead of when the token expires. The frontend keeps it in memory only.
 - **Refresh token:** 32 random bytes in an `httpOnly`, `SameSite=Strict` cookie limited to `/api/v1/auth`, valid 7 days. Stored in the DB as a SHA-256 hash, so it can be revoked (logout).
 - **Rotation + reuse detection:** every refresh replaces the refresh token. If an already-used token shows up again (likely stolen), all of that user's sessions are revoked.
 - **Passwords:** bcrypt (cost 10). Login returns the same error, after the same bcrypt work, for unknown emails and wrong passwords (no account enumeration). Max 72 bytes (bcrypt limit).
 - **Rate limiting:** 10 login/register attempts per IP per 15 minutes (`trust proxy` so the real client IP behind Nginx is used).
+
+### Roles & permissions
+
+Two layers:
+
+| Layer | Where | Values | Enforced by |
+|---|---|---|---|
+| Global role | `users.role` | ADMIN, MANAGER, MEMBER | `requireRole(...)` middleware → 403 |
+| Project role | `project_members.project_role` | OWNER, MEMBER | `assertProjectPermission(...)` ([project.permissions.ts](backend/src/modules/projects/project.permissions.ts)) |
+
+| Project action | ADMIN | Project OWNER | Project MEMBER | Not a member |
+|---|---|---|---|---|
+| View project | ✅ | ✅ | ✅ | 404 |
+| Edit / archive project, manage members | ✅ | ✅ | 403 | 404 |
+| Create / edit / move tasks, comment | ✅ | ✅ | ✅ | 404 |
+| Delete tasks | ✅ | ✅ | 403 | 404 |
+
+- **401 vs 403 vs 404:** 401 = we don't know who you are; 403 = we know you, and you may see this project but not do *this*; 404 = you're not a member, answered exactly like a project that doesn't exist, so project IDs can't be probed.
+- **Role changes:** admin only, never your own role. The change runs in a **serializable transaction with retry**, so two admins demoting each other at the same moment can never leave the system with zero admins (a "write skew" race; covered by a test that fires real concurrent transactions).
+
+### Security middleware
+
+- **Helmet:** security headers (`X-Content-Type-Options: nosniff`, HSTS, CSP, `X-Frame-Options`), and hides `X-Powered-By`.
+- **CORS:** allowlist from `CORS_ORIGINS` (empty by default: the frontend is same-origin through Nginx/Vite, so no other site may call the API from a browser).
+- **Logging:** structured JSON logs (pino) with one line per request: method, path (query strings are left out because they can contain personal data), status, duration and a request ID (from Nginx's `$request_id`, else a UUID). `Authorization`/cookie headers are redacted. Pretty-printed in development.
 
 ## Database
 

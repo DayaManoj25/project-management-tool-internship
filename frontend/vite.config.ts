@@ -12,7 +12,13 @@ export default defineConfig({
     //  - Running in Docker:  API_PROXY_TARGET=http://backend:4000 (set in docker-compose.dev.yml)
     //  - Running on your PC: falls back to http://localhost:4000
     proxy: {
-      '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:4000',
+      '/api': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:4000',
+        // Append the real client IP to X-Forwarded-For, like Nginx does in
+        // production. Without it the backend (trust proxy = 1) would take a
+        // client-supplied X-Forwarded-For as the IP -> rate limit bypassable.
+        xfwd: true,
+      },
     },
     watch: {
       // Files bind-mounted from Windows into a Linux container often don't send

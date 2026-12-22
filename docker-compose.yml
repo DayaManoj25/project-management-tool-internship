@@ -96,6 +96,8 @@ services:
       # "true" once the site is served over HTTPS (cookies then never travel unencrypted)
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       # Wait until the database and Redis are HEALTHY, not just "started",
       # and until the migrate container has FINISHED with exit code 0.

@@ -1,23 +1,32 @@
 import type { RequestHandler } from 'express';
-import type { ZodType } from 'zod';
+import type { z, ZodType } from 'zod';
 import { AppError } from '../lib/errors';
 
-// Validates req.body against a Zod schema BEFORE the route handler runs.
-// - invalid  -> 400 with a list of what's wrong (field + message)
-// - valid    -> req.body is replaced by the parsed data (trimmed, lowercased,
-//               unknown fields removed), so handlers only see clean input.
-// "Never trust the client": every endpoint that accepts input uses this.
+// Checks `data` against a Zod schema and returns the CLEANED, typed result
+// (trimmed, lowercased, numbers converted, unknown fields removed).
+// Invalid -> 400 with a list of what's wrong:
+//   { "error": { "code": "VALIDATION_ERROR", "details": [{ "field": "page", ... }] } }
+// "Never trust the client": every endpoint validates its input.
+export function parseOrThrow<S extends ZodType>(schema: S, data: unknown): z.output<S> {
+  const result = schema.safeParse(data);
+  if (!result.success) {
+    const details = result.error.issues.map((issue) => ({
+      field: issue.path.join('.'),
+      message: issue.message,
+    }));
+    throw new AppError(400, 'VALIDATION_ERROR', 'Validation failed', details);
+  }
+  return result.data;
+}
+
+// Middleware version for request BODIES: validates BEFORE the handler runs and
+// replaces req.body with the cleaned data.
+// (URL params and query strings are validated inside the controller with
+// parseOrThrow instead: Express types them as strings, and in Express 5
+// req.query is read-only, so a middleware can't replace it.)
 export function validateBody(schema: ZodType): RequestHandler {
   return (req, _res, next) => {
-    const result = schema.safeParse(req.body ?? {});
-    if (!result.success) {
-      const details = result.error.issues.map((issue) => ({
-        field: issue.path.join('.'),
-        message: issue.message,
-      }));
-      throw new AppError(400, 'VALIDATION_ERROR', 'Validation failed', details);
-    }
-    req.body = result.data;
+    req.body = parseOrThrow(schema, req.body ?? {});
     next();
   };
 }
