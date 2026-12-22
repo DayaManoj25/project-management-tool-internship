@@ -1,0 +1,230 @@
+/**
+ * Demo data for TeamFlow. ALL names and data are made up.
+ *
+ *   Default:   seeds only if the database is EMPTY (safe to run on every start)
+ *   --reset:   wipes all data first, then seeds again (used by `make seed`)
+ *
+ * Demo logins (all use the password: Password123!)
+ *   admin@teamflow.example     (ADMIN)
+ *   maya@teamflow.example      (MANAGER, Engineering)
+ *   omar@teamflow.example      (MANAGER, Marketing)
+ *   leo@teamflow.example       (MEMBER)   ...and more members below
+ */
+import bcrypt from 'bcryptjs';
+import { prisma } from '../src/db/prisma';
+import { Role, TaskPriority, TaskStatus } from '../src/generated/prisma/client';
+
+const DEMO_PASSWORD = 'Password123!';
+const RESET = process.argv.includes('--reset');
+
+// ---------------------------------------------------------------------
+// Deterministic "random": the same seed number always produces the same
+// sequence, so every developer (and every demo) gets IDENTICAL data.
+// (mulberry32: a tiny, well-known pseudo-random number generator)
+// ---------------------------------------------------------------------
+let seedState = 42;
+function random(): number {
+  seedState = (seedState + 0x6d2b79f5) | 0;
+  let t = seedState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+
+// Date helper: "today + n days" (negative = in the past -> overdue tasks)
+function daysFromToday(n: number): Date {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d;
+}
+
+const USERS = [
+  { name: 'Ava Admin', email: 'admin@teamflow.example', role: Role.ADMIN },
+  { name: 'Maya Fernandes', email: 'maya@teamflow.example', role: Role.MANAGER },
+  { name: 'Omar Haddad', email: 'omar@teamflow.example', role: Role.MANAGER },
+  { name: 'Leo Martins', email: 'leo@teamflow.example', role: Role.MEMBER },
+  { name: 'Priya Nair', email: 'priya@teamflow.example', role: Role.MEMBER },
+  { name: 'Sam Okafor', email: 'sam@teamflow.example', role: Role.MEMBER },
+  { name: 'Hana Kimura', email: 'hana@teamflow.example', role: Role.MEMBER },
+  { name: 'Diego Ruiz', email: 'diego@teamflow.example', role: Role.MEMBER },
+  { name: 'Zara Ahmed', email: 'zara@teamflow.example', role: Role.MEMBER },
+  { name: 'Noah Becker', email: 'noah@teamflow.example', role: Role.MEMBER },
+  { name: 'Ines Costa', email: 'ines@teamflow.example', role: Role.MEMBER },
+  { name: 'Ravi Menon', email: 'ravi@teamflow.example', role: Role.MEMBER },
+] as const;
+
+const TASK_TITLES = [
+  'Design login page', 'Set up CI pipeline', 'Write API docs', 'Fix navbar overflow on mobile',
+  'Add password reset flow', 'Create onboarding checklist', 'Optimize image loading',
+  'Review accessibility issues', 'Add dark mode', 'Write unit tests for auth',
+  'Refactor settings page', 'Prepare sprint demo', 'Update dependencies',
+  'Add search to task list', 'Improve error messages', 'Set up error monitoring',
+  'Draft release notes', 'Plan user interviews', 'Create landing page copy',
+  'Schedule social posts', 'Design email template', 'Analyse signup funnel',
+  'Fix date picker timezone bug', 'Add CSV export', 'Clean up unused CSS',
+] as const;
+
+const COMMENTS = [
+  'Started working on this today.', 'Can you take a look when you have time?',
+  'Blocked until the API is ready.', 'Looks good to me!', 'Moved this to review.',
+  'Found an edge case, fixing it now.', 'Let\'s discuss this in standup.',
+] as const;
+
+async function resetDatabase() {
+  // TRUNCATE empties every table instantly; RESTART IDENTITY resets ids to 1;
+  // CASCADE also clears rows that reference them. Raw SQL: Prisma has no
+  // built-in "truncate everything" command.
+  await prisma.$executeRawUnsafe(`
+    TRUNCATE TABLE comments, task_labels, labels, tasks, project_members,
+                   projects, workspaces, users
+    RESTART IDENTITY CASCADE
+  `);
+  console.log('Database wiped.');
+}
+
+async function main() {
+  if (RESET) {
+    await resetDatabase();
+  } else if ((await prisma.user.count()) > 0) {
+    console.log('Database already has data, skipping seed. (Use --reset to re-seed.)');
+    return;
+  }
+
+  // --- Users -----------------------------------------------------------
+  // Each user gets their own hash (bcrypt adds a random "salt" every time,
+  // so even identical passwords produce different hashes). Full explanation in Step 7.
+  const users = [];
+  for (const u of USERS) {
+    const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+    users.push(await prisma.user.create({ data: { ...u, passwordHash } }));
+  }
+  const [, maya, omar, ...members] = users;
+  const engineeringTeam = members.slice(0, 6); // Leo, Priya, Sam, Hana, Diego, Zara
+  const marketingTeam = members.slice(6); // Noah, Ines, Ravi
+
+  // --- Workspaces + labels -------------------------------------------------
+  const engineering = await prisma.workspace.create({
+    data: {
+      name: 'Engineering',
+      ownerId: maya!.id,
+      labels: {
+        // "Nested create": Prisma inserts the labels and links them in one call
+        create: [
+          { name: 'bug', color: '#d73a4a' },
+          { name: 'feature', color: '#0e8a16' },
+          { name: 'frontend', color: '#1d76db' },
+          { name: 'backend', color: '#5319e7' },
+        ],
+      },
+    },
+    include: { labels: true },
+  });
+  const marketing = await prisma.workspace.create({
+    data: {
+      name: 'Marketing',
+      ownerId: omar!.id,
+      labels: {
+        create: [
+          { name: 'content', color: '#fbca04' },
+          { name: 'campaign', color: '#c5def5' },
+          { name: 'urgent', color: '#b60205' },
+        ],
+      },
+    },
+    include: { labels: true },
+  });
+
+  // --- Projects with members and tasks ------------------------------------
+  const projectSpecs = [
+    { ws: engineering, name: 'Website Redesign', description: 'New marketing site and design system.', owner: maya!, team: engineeringTeam.slice(0, 4), taskCount: 14, archived: false },
+    { ws: engineering, name: 'Mobile App', description: 'First version of the TeamFlow mobile app.', owner: maya!, team: engineeringTeam.slice(2, 6), taskCount: 12, archived: false },
+    { ws: engineering, name: 'Legacy Cleanup', description: 'Old internal tools (archived).', owner: maya!, team: engineeringTeam.slice(0, 2), taskCount: 4, archived: true },
+    { ws: marketing, name: 'Product Launch Campaign', description: 'Q1 launch: content, ads and emails.', owner: omar!, team: marketingTeam, taskCount: 10, archived: false },
+  ];
+
+  const statuses = [TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.IN_REVIEW, TaskStatus.DONE];
+  const priorities = [TaskPriority.LOW, TaskPriority.MEDIUM, TaskPriority.MEDIUM, TaskPriority.HIGH, TaskPriority.URGENT];
+  let taskTotal = 0;
+
+  for (const spec of projectSpecs) {
+    const project = await prisma.project.create({
+      data: {
+        workspaceId: spec.ws.id,
+        name: spec.name,
+        description: spec.description,
+        status: spec.archived ? 'ARCHIVED' : 'ACTIVE',
+        members: {
+          create: [
+            { userId: spec.owner.id, projectRole: 'OWNER' },
+            ...spec.team.map((m) => ({ userId: m.id, projectRole: 'MEMBER' as const })),
+          ],
+        },
+      },
+    });
+
+    // Positions per column: 1000, 2000, 3000... (gaps leave room to insert between)
+    const nextPosition: Record<TaskStatus, number> = { TODO: 0, IN_PROGRESS: 0, IN_REVIEW: 0, DONE: 0 };
+
+    for (let i = 0; i < spec.taskCount; i++) {
+      const status = spec.archived ? TaskStatus.DONE : pick(statuses);
+      nextPosition[status] += 1000;
+      // Due dates from 10 days ago to 20 days ahead; unfinished past dates = overdue
+      const dueDate = random() < 0.8 ? daysFromToday(Math.floor(random() * 30) - 10) : null;
+
+      const task = await prisma.task.create({
+        data: {
+          projectId: project.id,
+          title: pick(TASK_TITLES),
+          description: 'Demo task generated by the seed script.',
+          status,
+          priority: pick(priorities),
+          position: nextPosition[status],
+          assigneeId: random() < 0.85 ? pick(spec.team).id : null, // some unassigned
+          reporterId: spec.owner.id,
+          dueDate,
+          labels: { create: [{ labelId: pick(spec.ws.labels).id }] },
+        },
+      });
+      taskTotal++;
+
+      // Some tasks get 2 subtasks (self-relation via parentTaskId)
+      if (i % 4 === 0) {
+        for (const [n, title] of ['Research', 'Implement'].entries()) {
+          await prisma.task.create({
+            data: {
+              projectId: project.id,
+              parentTaskId: task.id,
+              title: `${title}: ${task.title}`,
+              status: n === 0 ? TaskStatus.DONE : TaskStatus.TODO,
+              position: (n + 1) * 1000,
+              assigneeId: task.assigneeId,
+              reporterId: spec.owner.id,
+            },
+          });
+          taskTotal++;
+        }
+      }
+
+      // Some tasks get comments
+      if (random() < 0.5) {
+        await prisma.comment.create({
+          data: { taskId: task.id, userId: pick([spec.owner, ...spec.team]).id, body: pick(COMMENTS) },
+        });
+      }
+    }
+  }
+
+  console.log(
+    `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks.`,
+  );
+  console.log(`Demo login: admin@teamflow.example / ${DEMO_PASSWORD}`);
+}
+
+main()
+  .catch((err) => {
+    console.error('Seed failed:', err);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

@@ -3,12 +3,15 @@
     "target": "ES2022",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "rootDir": "src",
+    // rootDir "." (not "src") so prisma/seed.ts is compiled too:
+    //   src/server.ts   -> dist/src/server.js
+    //   prisma/seed.ts  -> dist/prisma/seed.js  (runs in the production image)
+    "rootDir": ".",
     "outDir": "dist",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src"]
+  "include": ["src", "prisma/seed.ts"]
 }

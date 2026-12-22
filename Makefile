@@ -5,7 +5,7 @@
 #           <TAB>command        <- the indent MUST be a real TAB character
 #
 # .PHONY tells make these are command names, not files to build.
-.PHONY: help dev up down logs ps test seed clean
+.PHONY: help dev up down logs ps test seed migrate db-shell clean
 
 # Base command for the production-like stack
 COMPOSE = docker compose
@@ -14,6 +14,9 @@ DEV = $(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml
 # Every service from both files (incl. the "prod" profile), used to
 # stop/inspect everything no matter which mode was started
 ALL = $(DEV) --profile prod
+# Database login used by db-shell (matches the defaults in docker-compose.yml)
+DB_USER ?= teamflow
+DB_NAME ?= teamflow
 
 # The first target is the default, so plain `make` shows this help.
 help:
@@ -24,7 +27,9 @@ help:
 	@echo   make logs   - follow logs of all services - Ctrl+C to exit
 	@echo   make ps     - show running services and health
 	@echo   make test   - run tests
-	@echo   make seed   - load demo data into the database
+	@echo   make seed   - WIPE and re-create the demo data
+	@echo   make migrate name=xyz - create a migration after editing schema.prisma - dev only
+	@echo   make db-shell - open a SQL prompt inside Postgres - type \q to exit
 	@echo   make clean  - stop everything AND delete all data
 
 # -V (--renew-anon-volumes) recreates the node_modules volumes, so packages
@@ -53,8 +58,19 @@ ps:
 test:
 	@echo No tests yet. Backend tests are added in Step 9.
 
+# Wipes all data and re-seeds. (On normal startup the seed only runs if the
+# database is empty, so your own test data survives restarts.)
 seed:
-	@echo No seed script yet. Demo data is added in Step 6.
+	$(COMPOSE) exec backend sh scripts/seed.sh --reset
+
+# Usage: make migrate name=add_teams
+# Compares schema.prisma with the database, writes a new SQL migration file
+# into backend/prisma/migrations (visible on your PC via the bind mount) and applies it.
+migrate:
+	$(COMPOSE) exec backend npx prisma migrate dev --name $(name)
+
+db-shell:
+	$(COMPOSE) exec postgres psql -U $(DB_USER) -d $(DB_NAME)
 
 # -v deletes the named volumes = ALL database and Redis data is lost.
 clean:

@@ -11,12 +11,27 @@
 #            (Vite takes Nginx's place in development.)
 
 services:
+  # In dev, migrate uses the dev image + your mounted code, so it also
+  # regenerates the Prisma client into backend/src/generated (for the
+  # backend container AND for VS Code autocomplete on your PC).
+  migrate:
+    build:
+      target: dev
+    image: teamflow-migrate:dev
+    command: ["sh", "scripts/migrate.sh"]
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
   backend:
     build:
       target: dev # use the "dev" stage of backend/Dockerfile (runs `tsx watch`)
     image: teamflow-backend:dev # separate tag so it doesn't overwrite the prod image
     environment:
       NODE_ENV: development
+      PRISMA_HIDE_UPDATE_MESSAGE: "true" # for `make migrate`, which runs here
       # Windows doesn't send "file changed" events into Linux containers, so
       # tsx would never notice your edits. Polling = check files every ~100 ms.
       # (tsx uses the "chokidar" file watcher, which reads this variable.)

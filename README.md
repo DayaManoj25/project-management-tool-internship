@@ -11,7 +11,8 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 3: Docker Compose with Postgres and Redis
 - [x] Step 4: Frontend + Nginx reverse proxy
 - [x] Step 5: Dev setup (hot reload), Makefile
-- [ ] Step 6: Prisma schema, migrations, seed data
+- [x] Step 6: Prisma schema, migrations, seed data
+- [ ] Step 7: Authentication (JWT access + refresh tokens)
 
 ## Quick start
 
@@ -24,7 +25,21 @@ Requirements: Docker Desktop, and `make` (optional, for the shortcuts below).
 | `make down` | Stop everything (data is kept) | |
 | `make logs` | Follow logs of all services | |
 | `make ps` | Show services and health | |
+| `make seed` | Wipe and re-create the demo data | |
+| `make migrate name=xyz` | Create + apply a migration after editing `schema.prisma` (dev) | |
+| `make db-shell` | SQL prompt inside Postgres (`\q` to exit) | |
 | `make clean` | Stop everything **and delete all data** | |
+
+### Demo accounts
+
+All demo data is fictional. Every account uses the password **`Password123!`**
+
+| Email | Role |
+|---|---|
+| admin@teamflow.example | Admin |
+| maya@teamflow.example | Manager (Engineering) |
+| omar@teamflow.example | Manager (Marketing) |
+| leo@teamflow.example, priya@…, sam@…, hana@…, diego@…, zara@…, noah@…, ines@…, ravi@… | Members |
 
 Installing `make` on Windows: `winget install ezwinports.make`, then restart your terminal.
 
@@ -59,11 +74,13 @@ No `.env` file is needed for a local demo; every variable has a default. To cust
 |---|---|---|
 | postgres | postgres:16-alpine | Main database (data in the `postgres_data` volume) |
 | redis | redis:7-alpine | Job queue store for background jobs (data in the `redis_data` volume) |
+| migrate | `backend/Dockerfile` (target `migrate`) | One-off: applies Prisma migrations and seeds demo data if the DB is empty, then exits |
 | backend | built from `backend/Dockerfile` | Express REST API (private, port 4000 internal only) |
 | nginx | built from `frontend/Dockerfile` | Public entry point: serves the React build, proxies `/api` and `/socket.io` to the backend |
 
 Design notes:
 - **Startup order:** `depends_on` with `condition: service_healthy` makes the backend wait until Postgres and Redis pass their health checks, not just until their containers start.
+- **Database setup with no manual steps:** a one-off `migrate` container runs `prisma migrate deploy` and the seed script, then exits. The backend starts only after it finishes successfully (`condition: service_completed_successfully`). Migrations therefore run exactly once, even with several backend containers, and the production backend image doesn't need the Prisma CLI.
 - **Private services:** only Nginx publishes a port. Postgres, Redis and the backend are reachable only by other containers on the Compose network, by service name (e.g. `postgres:5432`).
 - **Reverse proxy:** the browser talks only to Nginx. The website and API share one origin (`http://localhost`), so there are no CORS issues and the backend is never exposed directly.
 
@@ -77,7 +94,17 @@ Browser ──► Nginx :80 ──┬── /            → React build (static
                                      ┌────────┴────────┐
                                      ▼                 ▼
                                  postgres:5432      redis:6379
+                                     ▲
+              migrate (one-off) ─────┘  migrations + seed, runs before backend
 ```
+
+## Database
+
+- **PostgreSQL 16** accessed through **Prisma 7** (ORM). Schema: [backend/prisma/schema.prisma](backend/prisma/schema.prisma)
+- Phase 1 tables: `users`, `workspaces`, `projects`, `project_members`, `tasks` (with subtasks via `parent_task_id`), `labels`, `task_labels`, `comments`
+- Columns are snake_case in SQL (`@map`), camelCase in TypeScript
+- Indexes on every foreign key (Postgres doesn't add them automatically) plus `tasks(project_id, status, position)` for the kanban query
+- Migrations live in `backend/prisma/migrations` and are committed to git
 
 ## Run only the backend with Docker
 

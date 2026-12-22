@@ -1,4 +1,5 @@
 import { createApp } from './app';
+import { prisma } from './db/prisma';
 
 // Read the port from an environment variable so Docker/hosting can choose it;
 // fall back to 4000 for local development.
@@ -14,12 +15,14 @@ const server = app.listen(PORT, () => {
 // `docker stop` sends SIGTERM ("please stop"). Inside a container our app is
 // process #1, and Node ignores SIGTERM by default for process #1, so Docker
 // would wait 10 seconds and then force-kill it (SIGKILL).
-// Here we stop accepting new requests, let in-flight ones finish, then exit.
-// (Later we'll also close database connections here.)
+// Here we stop accepting new requests, let in-flight ones finish, close the
+// database connections cleanly, then exit.
 function shutdown(signal: string) {
   console.log(`${signal} received, shutting down gracefully...`);
-  server.close(() => {
+  server.close(async () => {
     console.log('HTTP server closed.');
+    await prisma.$disconnect();
+    console.log('Database connections closed.');
     process.exit(0);
   });
 }

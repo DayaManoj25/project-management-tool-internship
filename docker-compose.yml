@@ -9,6 +9,13 @@
 
 name: teamflow
 
+# "x-" = an extension field: Compose ignores it, but we can reuse its value.
+# &database-url defines a YAML "anchor"; *database-url pastes the same value
+# below, so the connection string is written only once (DRY).
+# Containers find each other by SERVICE NAME: "postgres" is a hostname on the
+# Compose network (Docker's built-in DNS).
+x-database-url: &database-url postgresql://${POSTGRES_USER:-teamflow}:${POSTGRES_PASSWORD:-teamflow}@postgres:5432/${POSTGRES_DB:-teamflow}
+
 services:
   # ---------------------------------------------------------------
   # PostgreSQL: the main database (users, projects, tasks, leave...)
@@ -51,6 +58,25 @@ services:
       retries: 10
 
   # ---------------------------------------------------------------
+  # Migrate: ONE-OFF container that prepares the database, then exits.
+  # Applies Prisma migrations and seeds demo data (only if the DB is empty).
+  # The backend waits for it to finish successfully ("init container" pattern),
+  # so migrations run exactly once, even if we later run several backends.
+  # ---------------------------------------------------------------
+  migrate:
+    build:
+      context: ./backend
+      target: migrate # the "migrate" stage of backend/Dockerfile
+    image: teamflow-migrate
+    restart: "no" # it's supposed to exit when done; never restart it
+    environment:
+      DATABASE_URL: *database-url
+      PRISMA_HIDE_UPDATE_MESSAGE: "true" # hide Prisma's "update available" banner
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------
   # Backend: our Express API (built from backend/Dockerfile)
   # ---------------------------------------------------------------
   backend:
@@ -60,16 +86,17 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      # Containers find each other by SERVICE NAME: "postgres" and "redis"
-      # are hostnames on the Compose network (Docker's built-in DNS).
-      DATABASE_URL: postgresql://${POSTGRES_USER:-teamflow}:${POSTGRES_PASSWORD:-teamflow}@postgres:5432/${POSTGRES_DB:-teamflow}
+      DATABASE_URL: *database-url
       REDIS_URL: redis://redis:6379
     depends_on:
-      # Wait until the database and Redis are HEALTHY, not just "started".
+      # Wait until the database and Redis are HEALTHY, not just "started",
+      # and until the migrate container has FINISHED with exit code 0.
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       # wget is included in Alpine (busybox). Fails if /health doesn't answer.
       test: ["CMD", "wget", "-qO-", "http://localhost:4000/api/v1/health"]

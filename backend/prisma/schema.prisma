@@ -1,0 +1,247 @@
+// =====================================================================
+// TeamFlow database schema (Phase 1: users, workspaces, projects, tasks)
+//
+// This file describes every table. From it Prisma:
+//   1. creates SQL migrations   (npx prisma migrate dev)
+//   2. generates a typed client (npx prisma generate) used in our code
+//
+// Naming: models/fields are camelCase in TypeScript (passwordHash), but
+// @map / @@map store them as snake_case in Postgres (password_hash), which
+// is the normal SQL convention and matches the spec.
+//
+// Phase 2 (teams, leave) and Phase 3 (notifications, activity log) tables
+// are added later as NEW migrations, just like a real project evolves.
+// =====================================================================
+
+generator client {
+  provider     = "prisma-client" // Prisma 7's TypeScript client generator
+  output       = "../src/generated/prisma" // generated code lives with our source (git-ignored)
+  moduleFormat = "cjs" // our backend uses CommonJS modules
+}
+
+datasource db {
+  provider = "postgresql"
+  // The connection URL is configured in prisma.config.ts (Prisma 7 style)
+}
+
+// ---------------------------------------------------------------------
+// Enums: a column that may only hold one of a fixed list of values.
+// The database rejects anything else (e.g. status = 'FINISHED').
+// ---------------------------------------------------------------------
+
+enum Role {
+  ADMIN // manages everything
+  MANAGER // manages projects and their team
+  MEMBER // works on assigned tasks
+}
+
+enum UserStatus {
+  AVAILABLE
+  BUSY
+  ON_LEAVE
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum ProjectRole {
+  OWNER // can edit project settings and members
+  MEMBER // can work on tasks
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// ---------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------
+model User {
+  id           Int        @id @default(autoincrement()) // primary key: 1, 2, 3...
+  name         String
+  email        String     @unique // no two users with the same email (also creates an index)
+  passwordHash String     @map("password_hash") // NEVER the plain password (bcrypt hash)
+  role         Role       @default(MEMBER)
+  avatarUrl    String?    @map("avatar_url") // "?" = optional (may be NULL)
+  status       UserStatus @default(AVAILABLE)
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  // Relation fields: not real columns. They let Prisma navigate between
+  // tables (user.assignedTasks). The real link is the foreign key on the other side.
+  ownedWorkspaces Workspace[]
+  projectMembers  ProjectMember[]
+  assignedTasks   Task[]          @relation("TaskAssignee")
+  reportedTasks   Task[]          @relation("TaskReporter")
+  comments        Comment[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------
+// Workspaces: top-level container (e.g. "Engineering"), holds projects
+// ---------------------------------------------------------------------
+model Workspace {
+  id        Int      @id @default(autoincrement())
+  name      String
+  ownerId   Int      @map("owner_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Foreign key: owner_id must match an existing users.id.
+  // onDelete: Restrict = you can't delete a user who still owns a workspace.
+  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  projects Project[]
+  labels   Label[]
+
+  // Postgres does NOT index foreign keys automatically; we add indexes
+  // so lookups like "workspaces owned by user 5" stay fast.
+  @@index([ownerId])
+  @@map("workspaces")
+}
+
+// ---------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------
+model Project {
+  id          Int           @id @default(autoincrement())
+  workspaceId Int           @map("workspace_id")
+  name        String
+  description String?
+  status      ProjectStatus @default(ACTIVE) // "archive" = set ARCHIVED, data is kept
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at") // Prisma sets this on every update
+
+  // Cascade: deleting a workspace deletes its projects (and, below, their tasks).
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members   ProjectMember[]
+  tasks     Task[]
+
+  @@index([workspaceId])
+  @@map("projects")
+}
+
+// ---------------------------------------------------------------------
+// Project members: JOIN TABLE for the many-to-many relation
+// users <-> projects (a user is in many projects, a project has many users).
+// ---------------------------------------------------------------------
+model ProjectMember {
+  projectId   Int         @map("project_id")
+  userId      Int         @map("user_id")
+  projectRole ProjectRole @default(MEMBER) @map("project_role")
+  joinedAt    DateTime    @default(now()) @map("joined_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Composite primary key: the PAIR (project, user) is unique, so a user
+  // can't be added to the same project twice. Its index also covers
+  // "members of project X"; we add one for "projects of user Y".
+  @@id([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+// ---------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------
+model Task {
+  id           Int          @id @default(autoincrement())
+  projectId    Int          @map("project_id")
+  parentTaskId Int?         @map("parent_task_id") // set = this is a SUBTASK of another task
+  title        String
+  description  String?
+  status       TaskStatus   @default(TODO) // = kanban column
+  priority     TaskPriority @default(MEDIUM)
+  // Order of the card inside its column. A Float leaves room to insert a card
+  // BETWEEN two others (e.g. 1500 between 1000 and 2000) by updating only that
+  // one row. Explained in detail in Step 10 (drag and drop).
+  position     Float
+  assigneeId   Int?         @map("assignee_id") // optional: task may be unassigned
+  reporterId   Int          @map("reporter_id") // who created it
+  dueDate      DateTime?    @map("due_date") @db.Date // calendar date only, no time
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // SELF-RELATION: a task points to another task in the SAME table.
+  // Deleting a parent task deletes its subtasks.
+  parent   Task?  @relation("Subtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subtasks Task[] @relation("Subtasks")
+
+  // Two relations to User, so each needs a name to tell them apart.
+  // SetNull: if the assignee's account is deleted, the task becomes unassigned.
+  assignee User? @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reporter User  @relation("TaskReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+
+  comments Comment[]
+  labels   TaskLabel[]
+
+  // COMPOSITE INDEX for the kanban board's main query:
+  //   "tasks of project X, in column Y, ordered by position"
+  // Column order matters: it serves filters on project, project+status,
+  // and project+status sorted by position.
+  @@index([projectId, status, position])
+  @@index([assigneeId])
+  @@index([reporterId])
+  @@index([parentTaskId])
+  @@map("tasks")
+}
+
+// ---------------------------------------------------------------------
+// Labels (tags like "bug", "frontend"), shared within a workspace
+// ---------------------------------------------------------------------
+model Label {
+  id          Int    @id @default(autoincrement())
+  workspaceId Int    @map("workspace_id")
+  name        String
+  color       String // hex colour, e.g. "#d73a4a"
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks     TaskLabel[]
+
+  @@unique([workspaceId, name]) // no duplicate label names inside one workspace
+  @@map("labels")
+}
+
+// JOIN TABLE: tasks <-> labels (many-to-many)
+model TaskLabel {
+  taskId  Int @map("task_id")
+  labelId Int @map("label_id")
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId])
+  @@index([labelId])
+  @@map("task_labels")
+}
+
+// ---------------------------------------------------------------------
+// Comments on tasks
+// ---------------------------------------------------------------------
+model Comment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  userId    Int      @map("user_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([userId])
+  @@map("comments")
+}
