@@ -4,4 +4,22 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    port: 5173,
+    // Dev-only proxy: plays the role Nginx plays in production.
+    // The browser calls /api/... on the Vite server (same origin, no CORS),
+    // and Vite forwards it to the backend.
+    //  - Running in Docker:  API_PROXY_TARGET=http://backend:4000 (set in docker-compose.dev.yml)
+    //  - Running on your PC: falls back to http://localhost:4000
+    proxy: {
+      '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:4000',
+    },
+    watch: {
+      // Files bind-mounted from Windows into a Linux container often don't send
+      // "file changed" events. Polling = check files for changes every interval.
+      // Slightly more CPU, but hot reload works reliably. Enabled only in Docker.
+      usePolling: process.env.WATCH_POLLING === 'true',
+      interval: 300,
+    },
+  },
 })

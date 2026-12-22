@@ -1,9 +1,13 @@
+# One Dockerfile, several "targets" (stages). Pick one with:
+#   docker build --target dev .        -> development image (hot reload)
+#   docker build .                     -> production image (the LAST stage)
+# Compose chooses the target with `build.target` (see docker-compose.dev.yml).
+
 # ---------------------------------------------------------------
-# Stage 1: "build" — compile TypeScript to JavaScript.
-# This stage has dev tools (typescript, tsx) that we do NOT want
-# in the final image. It is thrown away after we copy dist/ out.
+# Stage "deps": install ALL dependencies (incl. dev tools).
+# Shared by the dev and build stages so npm ci runs only once.
 # ---------------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node:22-alpine AS deps
 
 WORKDIR /app
 
@@ -13,15 +17,31 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# Now copy the source code and compile it.
+
+# ---------------------------------------------------------------
+# Stage "dev": used by docker-compose.dev.yml.
+# The source code is NOT copied here: it is bind-mounted from your
+# computer at runtime, so edits show up instantly and tsx restarts the app.
+# Runs as root for simplicity; this image is never deployed.
+# ---------------------------------------------------------------
+FROM deps AS dev
+EXPOSE 4000
+CMD ["npm", "run", "dev"]
+
+
+# ---------------------------------------------------------------
+# Stage "build": compile TypeScript to JavaScript.
+# ---------------------------------------------------------------
+FROM deps AS build
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
 
 # ---------------------------------------------------------------
-# Stage 2: "production" — the small image that actually runs.
+# Stage "production": the small image that actually runs in production.
 # Contains only: Node runtime + production dependencies + compiled JS.
+# It is the LAST stage, so a plain `docker build` produces this one.
 # ---------------------------------------------------------------
 FROM node:22-alpine AS production
 

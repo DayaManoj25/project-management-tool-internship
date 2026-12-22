@@ -10,14 +10,41 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 2: Dockerize the backend
 - [x] Step 3: Docker Compose with Postgres and Redis
 - [x] Step 4: Frontend + Nginx reverse proxy
-- [ ] Step 5: Dev setup (hot reload), Makefile
+- [x] Step 5: Dev setup (hot reload), Makefile
+- [ ] Step 6: Prisma schema, migrations, seed data
 
-## Quick start (whole stack)
+## Quick start
 
-Requirements: Docker Desktop
+Requirements: Docker Desktop, and `make` (optional, for the shortcuts below).
+
+| Command | What it does | Open |
+|---|---|---|
+| `make dev` | Development stack with **hot reload** (code is mounted, no rebuilds) | http://localhost:5173 |
+| `make up` | Production-like stack (Nginx serves the built app) | http://localhost |
+| `make down` | Stop everything (data is kept) | |
+| `make logs` | Follow logs of all services | |
+| `make ps` | Show services and health | |
+| `make clean` | Stop everything **and delete all data** | |
+
+Installing `make` on Windows: `winget install ezwinports.make`, then restart your terminal.
+
+### Development vs production
+
+| | `make dev` | `make up` |
+|---|---|---|
+| Compose files | `docker-compose.yml` + `docker-compose.dev.yml` (overrides) | `docker-compose.yml` |
+| Code | Bind-mounted from your computer; saving a file restarts the backend (`tsx watch`) / updates the browser (Vite HMR) | Baked into images at build time |
+| Dockerfile target | `dev` stage | last stage (production) |
+| Serves the app | Vite dev server :5173 (proxies `/api` to the backend) | Nginx :80 |
+| Published ports | 5173, 4000 (API), 5432 (DB tools) | 80 only |
+
+On Windows, file-change events don't reach Linux containers through bind mounts, so dev mode uses **polling** (`CHOKIDAR_USEPOLLING`, `WATCH_POLLING`) for reliable hot reload.
+
+### Without make
 
 ```bash
-docker compose up -d --build     # build and start everything in the background
+docker compose up -d --build     # production-like stack in the background
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build   # dev stack
 docker compose ps                # all services should say "(healthy)"
 docker compose logs -f backend   # follow backend logs
 docker compose down              # stop (data is kept in volumes)

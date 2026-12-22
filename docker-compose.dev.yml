@@ -1,0 +1,63 @@
+# TeamFlow: DEVELOPMENT overrides.
+#
+# This file is NOT used alone. It is layered ON TOP of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# (or simply: make dev)
+#
+# Compose merges the two files: settings here ADD TO or REPLACE the ones in
+# docker-compose.yml. Only the differences for development are written here.
+#
+# Dev flow:  Browser -> Vite dev server :5173 -> /api proxied -> backend:4000
+#            (Vite takes Nginx's place in development.)
+
+services:
+  backend:
+    build:
+      target: dev # use the "dev" stage of backend/Dockerfile (runs `tsx watch`)
+    image: teamflow-backend:dev # separate tag so it doesn't overwrite the prod image
+    environment:
+      NODE_ENV: development
+      # Windows doesn't send "file changed" events into Linux containers, so
+      # tsx would never notice your edits. Polling = check files every ~100 ms.
+      # (tsx uses the "chokidar" file watcher, which reads this variable.)
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      # BIND MOUNT: your backend folder on Windows appears at /app in the container.
+      # Save a file in VS Code -> the container sees it -> tsx restarts the server.
+      - ./backend:/app
+      # ANONYMOUS VOLUME over node_modules: without this line, the bind mount above
+      # would hide the container's Linux node_modules behind your Windows one
+      # (or an empty folder). This keeps the container's own copy.
+      - /app/node_modules
+    ports:
+      # Handy in dev: call the API directly (Postman, curl) without the proxy.
+      - "4000:4000"
+
+  # Vite dev server: only exists in development.
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    image: teamflow-frontend:dev
+    environment:
+      API_PROXY_TARGET: http://backend:4000 # where Vite forwards /api (service name!)
+      WATCH_POLLING: "true" # reliable file watching on Windows bind mounts
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:5173" # open http://localhost:5173
+
+  postgres:
+    ports:
+      # Dev only: lets database tools on your PC (pgAdmin, DBeaver, Prisma Studio)
+      # connect to localhost:5432. Never published in production.
+      - "${POSTGRES_DEV_PORT:-5432}:5432"
+
+  nginx:
+    # Not needed in dev (Vite serves the app). A "profile" makes a service start
+    # only when that profile is requested, so by default it is skipped here.
+    profiles: ["prod"]
