@@ -15,7 +15,8 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 7: Authentication (JWT access + refresh tokens), first tests
 - [x] Step 8: Roles & permissions, security middleware (Helmet, CORS, request logging)
 - [x] Step 9a: Workspaces, projects and project members API
-- [ ] Step 9b: Tasks, subtasks and comments API
+- [x] Step 9b: Tasks, subtasks and comments API
+- [ ] Step 10: Task ordering (drag and drop)
 
 ## Quick start
 
@@ -129,7 +130,16 @@ Base URL: `/api/v1`. Errors always use one format:
 | PATCH | `/projects/:id` | Bearer, project OWNER | Edit name/description; `"status": "ARCHIVED"` archives, `"ACTIVE"` un-archives |
 | POST | `/projects/:id/members` | Bearer, project OWNER | Add a member `{ userId, projectRole }` |
 | PATCH | `/projects/:id/members/:userId` | Bearer, project OWNER | Change a member's project role |
-| DELETE | `/projects/:id/members/:userId` | Bearer, OWNER (or yourself = leave) | Remove a member |
+| DELETE | `/projects/:id/members/:userId` | Bearer, OWNER (or yourself = leave) | Remove a member (their tasks there become unassigned) |
+| GET | `/projects/:id/tasks?status=&priority=&assigneeId=&labelId=&search=` | Bearer, member | The board: top-level tasks by column and position, with assignee, labels, subtask/comment counts |
+| POST | `/projects/:id/tasks` | Bearer, member | Create a task (`parentTaskId` = subtask); you become the reporter |
+| GET | `/projects/:id/labels` | Bearer, member | Labels of the project's workspace |
+| GET | `/tasks/:id` | Bearer, member | Full task with reporter, parent and subtasks |
+| PATCH | `/tasks/:id` | Bearer, member | Edit; `null` clears assignee/description/due date; `labelIds` replaces labels; a new status moves it to the bottom of that column |
+| DELETE | `/tasks/:id` | Bearer, reporter / OWNER / admin | Delete (with subtasks and comments) |
+| GET, POST | `/tasks/:id/comments` | Bearer, member | List (oldest first) / add a comment |
+| PATCH | `/tasks/:id/comments/:commentId` | Bearer, **author only** | Edit your comment |
+| DELETE | `/tasks/:id/comments/:commentId` | Bearer, author / OWNER / admin | Delete a comment |
 
 Every response carries an `X-Request-Id` header; the same ID is on the backend's log line for that request.
 
@@ -155,12 +165,16 @@ Two layers:
 | View project | ✅ | ✅ | ✅ | 404 |
 | Edit / archive project, manage members | ✅ | ✅ | 403 | 404 |
 | Create / edit / move tasks, comment | ✅ | ✅ | ✅ | 404 |
-| Delete tasks | ✅ | ✅ | 403 | 404 |
+| Delete tasks | ✅ | ✅ | only tasks they created | 404 |
+| Edit a comment | own only | own only | own only | 404 |
+| Delete a comment | ✅ | ✅ | own only | 404 |
 
 - **401 vs 403 vs 404:** 401 = we don't know who you are; 403 = we know you, and you may see this project but not do *this*; 404 = you're not a member, answered exactly like a project that doesn't exist, so project IDs can't be probed.
 - **Workspaces:** created by ADMIN/MANAGER (global role). Visible to the owner, admins and members of any project inside; renamed and given new projects only by the owner or an admin.
 - **Archived projects are read-only:** everything stays visible, but any change (settings, members, later tasks) returns `409 PROJECT_ARCHIVED` until an owner sets `"status": "ACTIVE"` again. We archive instead of deleting so history is kept.
 - **Every project keeps at least one owner:** demoting or removing the last owner returns `409 LAST_OWNER`. Member changes run in a serializable transaction that **re-checks the actor's permission on every retry**, so two owners demoting each other at the same moment can't leave a project with no owner (covered by a concurrency test).
+- **Task rules:** the assignee must be a project member (`400 INVALID_ASSIGNEE`); subtasks are one level deep and stay in their parent's project (`400 INVALID_PARENT`); labels must come from the project's workspace (`400 INVALID_LABEL`). A task in a project you can't see answers 404 exactly like a missing task.
+- **Short transactions:** writes check permissions and rules and make the change inside a serializable transaction, then read the full response *after* committing, so transactions stay small (fewer conflicts and retries).
 - **Lists only contain what you may see:** the membership filter is part of the SQL query (`WHERE EXISTS member = me`), not applied afterwards in JavaScript.
 - **Role changes:** admin only, never your own role. The change runs in a **serializable transaction with retry**, so two admins demoting each other at the same moment can never leave the system with zero admins (a "write skew" race; covered by a test that fires real concurrent transactions).
 

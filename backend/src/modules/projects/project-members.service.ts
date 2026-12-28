@@ -100,5 +100,8 @@ export function removeMember(actor: AuthUser, projectId: number, userId: number)
     }
 
     await tx.projectMember.delete({ where: { projectId_userId: { projectId, userId } } });
+    // Their tasks in this project become unassigned: a task must never be
+    // assigned to someone who can no longer even see it.
+    await tx.task.updateMany({ where: { projectId, assigneeId: userId }, data: { assigneeId: null } });
   });
 }

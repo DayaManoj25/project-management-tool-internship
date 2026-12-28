@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import { validateBody } from '../../middleware/validate';
+import * as tasksController from '../tasks/tasks.controller';
+import { createTaskSchema } from '../tasks/tasks.schemas';
 import * as controller from './projects.controller';
 import { addMemberSchema, createProjectSchema, updateMemberSchema, updateProjectSchema } from './projects.schemas';
 
@@ -20,6 +22,11 @@ export function createProjectsRouter() {
   router.post('/:id/members', validateBody(addMemberSchema), controller.addMember);
   router.patch('/:id/members/:userId', validateBody(updateMemberSchema), controller.updateMember);
   router.delete('/:id/members/:userId', controller.removeMember);
+
+  // Tasks are listed and created INSIDE a project (the board)
+  router.get('/:id/tasks', tasksController.listForProject);
+  router.post('/:id/tasks', validateBody(createTaskSchema), tasksController.createInProject);
+  router.get('/:id/labels', tasksController.listProjectLabels);
 
   return router;
 }

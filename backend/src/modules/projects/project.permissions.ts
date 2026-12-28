@@ -14,7 +14,11 @@ import type { AuthUser } from '../../middleware/authenticate';
 //   project:edit (+archive)|  yes  |  yes  |  no    |  no (404)
 //   project:manageMembers  |  yes  |  yes  |  no    |  no (404)
 //   task:write             |  yes  |  yes  |  yes   |  no (404)
-//   task:delete            |  yes  |  yes  |  no    |  no (404)
+//   task:delete            |  yes  |  yes  |  no*   |  no (404)
+//   comment:moderate       |  yes  |  yes  |  no    |  no (404)
+//
+// * a MEMBER may still delete tasks THEY created (reporter rule, see
+//   tasks/task.permissions.ts), and edit/delete their OWN comments.
 //
 // A global MANAGER has no special powers inside a project: they need to be
 // its OWNER (they become OWNER of every project they create, in Step 9).
@@ -24,12 +28,20 @@ export type ProjectAction =
   | 'project:edit'
   | 'project:manageMembers'
   | 'task:write' // create, edit, move tasks and comment on them
-  | 'task:delete';
+  | 'task:delete' // delete ANY task in the project
+  | 'comment:moderate'; // delete ANY comment in the project
 
 // The whole policy as DATA: easy to read, review and test in one place,
 // instead of if-statements scattered across route handlers.
 const PROJECT_ROLE_PERMISSIONS: Record<ProjectRole, ReadonlySet<ProjectAction>> = {
-  OWNER: new Set(['project:view', 'project:edit', 'project:manageMembers', 'task:write', 'task:delete']),
+  OWNER: new Set([
+    'project:view',
+    'project:edit',
+    'project:manageMembers',
+    'task:write',
+    'task:delete',
+    'comment:moderate',
+  ]),
   MEMBER: new Set(['project:view', 'task:write']),
 };
 
@@ -59,6 +71,7 @@ export async function assertProjectPermission(
     select: {
       id: true,
       status: true,
+      workspaceId: true,
       members: { where: { userId: user.id }, select: { projectRole: true } },
     },
   });
@@ -72,7 +85,7 @@ export async function assertProjectPermission(
     throw forbidden('Your role in this project does not allow this action');
   }
 
-  return { projectId: project.id, status: project.status, projectRole };
+  return { projectId: project.id, status: project.status, workspaceId: project.workspaceId, projectRole };
 }
 
 // ARCHIVED projects are READ-ONLY: their data stays visible, but nothing in

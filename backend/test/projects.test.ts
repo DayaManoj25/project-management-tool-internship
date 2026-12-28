@@ -268,6 +268,21 @@ describe('project members', () => {
     expect((await api(maya).delete(url(zara.id))).status).toBe(404); // not a member
   });
 
+  it("unassigns a removed member's tasks in that project only", async () => {
+    const { maya, leo, website, secret } = await seedWorld();
+    await prisma.projectMember.create({ data: { projectId: secret.id, userId: leo.id } });
+    const inWebsite = await prisma.task.create({
+      data: { projectId: website.id, reporterId: maya.id, assigneeId: leo.id, title: 'W', position: 1000 },
+    });
+    const inSecret = await prisma.task.create({
+      data: { projectId: secret.id, reporterId: maya.id, assigneeId: leo.id, title: 'S', position: 1000 },
+    });
+
+    expect((await api(maya).delete(`${membersUrl(website.id)}/${leo.id}`)).status).toBe(204);
+    expect((await prisma.task.findUnique({ where: { id: inWebsite.id } }))?.assigneeId).toBeNull();
+    expect((await prisma.task.findUnique({ where: { id: inSecret.id } }))?.assigneeId).toBe(leo.id); // untouched
+  });
+
   it('blocks member changes in an archived project (409)', async () => {
     const { maya, leo, zara, website } = await seedWorld();
     await prisma.project.update({ where: { id: website.id }, data: { status: 'ARCHIVED' } });

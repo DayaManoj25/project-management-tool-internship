@@ -19,12 +19,15 @@ const rows: Row[] = [
   ['MEMBER', 'OWNER', 'project:manageMembers', true],
   ['MEMBER', 'OWNER', 'task:write', true],
   ['MEMBER', 'OWNER', 'task:delete', true],
+  ['MEMBER', 'OWNER', 'comment:moderate', true],
   // Project MEMBER: view and work on tasks, but not manage the project
   ['MEMBER', 'MEMBER', 'project:view', true],
   ['MEMBER', 'MEMBER', 'task:write', true],
   ['MEMBER', 'MEMBER', 'project:edit', false],
   ['MEMBER', 'MEMBER', 'project:manageMembers', false],
   ['MEMBER', 'MEMBER', 'task:delete', false],
+  ['MEMBER', 'MEMBER', 'comment:moderate', false],
+  ['ADMIN', null, 'comment:moderate', true],
   // A global MANAGER gets no extra power inside someone else's project
   ['MANAGER', 'MEMBER', 'project:edit', false],
   ['MANAGER', null, 'project:view', false],
