@@ -16,7 +16,8 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 8: Roles & permissions, security middleware (Helmet, CORS, request logging)
 - [x] Step 9a: Workspaces, projects and project members API
 - [x] Step 9b: Tasks, subtasks and comments API
-- [ ] Step 10: Task ordering (drag and drop)
+- [x] Step 10: Task ordering (drag and drop)
+- [ ] Step 11: Frontend: login and kanban board
 
 ## Quick start
 
@@ -136,6 +137,7 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/projects/:id/labels` | Bearer, member | Labels of the project's workspace |
 | GET | `/tasks/:id` | Bearer, member | Full task with reporter, parent and subtasks |
 | PATCH | `/tasks/:id` | Bearer, member | Edit; `null` clears assignee/description/due date; `labelIds` replaces labels; a new status moves it to the bottom of that column |
+| PATCH | `/tasks/:id/position` | Bearer, member | Drag and drop: `{ "status"?: "DONE", "afterTaskId": 12 }` puts the card right after card 12 (`null` = top) |
 | DELETE | `/tasks/:id` | Bearer, reporter / OWNER / admin | Delete (with subtasks and comments) |
 | GET, POST | `/tasks/:id/comments` | Bearer, member | List (oldest first) / add a comment |
 | PATCH | `/tasks/:id/comments/:commentId` | Bearer, **author only** | Edit your comment |
@@ -177,6 +179,15 @@ Two layers:
 - **Short transactions:** writes check permissions and rules and make the change inside a serializable transaction, then read the full response *after* committing, so transactions stay small (fewer conflicts and retries).
 - **Lists only contain what you may see:** the membership filter is part of the SQL query (`WHERE EXISTS member = me`), not applied afterwards in JavaScript.
 - **Role changes:** admin only, never your own role. The change runs in a **serializable transaction with retry**, so two admins demoting each other at the same moment can never leave the system with zero admins (a "write skew" race; covered by a test that fires real concurrent transactions).
+
+### Task ordering (drag and drop)
+
+Each card has a `position` (float). A column is sorted by `(position, id)`, served by the index on `(project_id, status, position)`.
+
+- **Move = update one row:** a dropped card gets the midpoint of its new neighbours (1500 between 1000 and 2000). Renumbering every card below the drop point would mean many writes and more collisions between users.
+- **"After card X", not "index 3":** the client sends the card it dropped below. If the board changed meanwhile, "index 3" would point somewhere else, but "after X" still means what the user saw.
+- **Rebalancing:** after about 20 drops into the same gap, the gap gets smaller than 0.001. The column is then renumbered 1000, 2000, 3000… in one `UPDATE … FROM (SELECT ROW_NUMBER() OVER (ORDER BY position, id))` statement, and the move is retried. This is rare, so moves stay O(1) on average.
+- **Concurrent drops into the same gap** run in a serializable transaction. The second one is retried, sees the first card, and takes a different spot, so cards never share a position (covered by a concurrency test).
 
 ### Security middleware
 

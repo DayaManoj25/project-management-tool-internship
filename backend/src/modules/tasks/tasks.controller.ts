@@ -37,6 +37,11 @@ export async function update(req: Request, res: Response) {
   res.json({ task: await tasksService.updateTask(req.user!, id, req.body) });
 }
 
+export async function move(req: Request, res: Response) {
+  const { id } = parseOrThrow(idParamsSchema, req.params);
+  res.json({ task: await tasksService.moveTask(req.user!, id, req.body) });
+}
+
 export async function remove(req: Request, res: Response) {
   const { id } = parseOrThrow(idParamsSchema, req.params);
   await tasksService.deleteTask(req.user!, id);

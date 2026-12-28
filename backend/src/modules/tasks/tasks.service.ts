@@ -1,18 +1,15 @@
 import { prisma } from '../../db/prisma';
 import { serializableTransaction } from '../../db/transaction';
-import type { Prisma, TaskStatus } from '../../generated/prisma/client';
+import type { Prisma } from '../../generated/prisma/client';
 import { AppError, notFound } from '../../lib/errors';
 import type { AuthUser } from '../../middleware/authenticate';
 import { assertProjectPermission, assertProjectWritable } from '../projects/project.permissions';
+import { endOfColumn, findNeighbours, positionBetween, rebalanceColumn } from './task-ordering';
 import { labelFields, taskDetailFields, taskListFields, toTaskDto } from './task.fields';
 import { assertTaskPermission } from './task.permissions';
-import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from './tasks.schemas';
+import type { CreateTaskInput, ListTasksQuery, MoveTaskInput, UpdateTaskInput } from './tasks.schemas';
 
 type Tx = Prisma.TransactionClient;
-
-// Gap between card positions. A new card goes 1000 below the last one, which
-// leaves room to drop cards IN BETWEEN later (Step 10, drag and drop).
-const POSITION_GAP = 1000;
 
 // ---- Rules about the data a task points to ---------------------------------
 // 400 (not 404): the TASK request is wrong, e.g. "assignee 7 isn't in this
@@ -43,13 +40,6 @@ async function assertLabelsInWorkspace(tx: Tx, workspaceId: number, labelIds: nu
   if (found !== labelIds.length) {
     throw new AppError(400, 'INVALID_LABEL', "Labels must belong to this project's workspace");
   }
-}
-
-// Position for a card added at the BOTTOM of a column
-// (same project + same status + same parent = the same list of cards).
-async function endOfColumn(tx: Tx, projectId: number, status: TaskStatus, parentTaskId: number | null) {
-  const { _max } = await tx.task.aggregate({ where: { projectId, status, parentTaskId }, _max: { position: true } });
-  return (_max.position ?? 0) + POSITION_GAP;
 }
 
 // ---- Endpoints --------------------------------------------------------------
@@ -118,7 +108,7 @@ export async function createTask(user: AuthUser, projectId: number, input: Creat
         assigneeId: input.assigneeId ?? null,
         dueDate: input.dueDate ?? null,
         reporterId: user.id, // whoever creates it is the reporter
-        position: await endOfColumn(tx, projectId, input.status, parentTaskId),
+        position: await endOfColumn(tx, { projectId, parentTaskId, status: input.status }),
         // nested create of the join-table rows
         labels: { create: (input.labelIds ?? []).map((labelId) => ({ labelId })) },
       },
@@ -142,7 +132,7 @@ export async function updateTask(user: AuthUser, id: number, input: UpdateTaskIn
     // Moved to another column -> goes to the bottom of it.
     // (Exact drag-and-drop ordering comes in Step 10.)
     if (input.status && input.status !== task.status) {
-      data.position = await endOfColumn(tx, task.projectId, input.status, task.parentTaskId);
+      data.position = await endOfColumn(tx, { projectId: task.projectId, parentTaskId: task.parentTaskId, status: input.status });
     }
     // Replace the label set: delete all links, then create the new ones
     if (labelIds) {
@@ -152,6 +142,58 @@ export async function updateTask(user: AuthUser, id: number, input: UpdateTaskIn
     await tx.task.update({ where: { id }, data, select: { id: true } });
   });
   return loadTaskDetail(id);
+}
+
+// DRAG AND DROP: put the task right after `afterTaskId` (null = top) in the
+// column `status` (default: its current column). See task-ordering.ts.
+//
+// Why "after card X" instead of "at index 3"? The client's view may be a few
+// seconds old: if someone added a card meanwhile, "index 3" now means a
+// different spot, but "right after X" still means what the user saw.
+export async function moveTask(user: AuthUser, id: number, { status, afterTaskId }: MoveTaskInput) {
+  // Serializable: if two people drop cards into the SAME gap at the same
+  // time, both would compute the same midpoint. Postgres aborts one, and its
+  // retry sees the other card and picks a new spot.
+  await serializableTransaction(async (tx) => {
+    const { task, projectStatus } = await assertTaskPermission(user, id, 'write', tx);
+    assertProjectWritable(projectStatus);
+    if (task.parentTaskId !== null) {
+      throw invalidMove('Only top-level tasks can be moved on the board');
+    }
+    const column = { projectId: task.projectId, parentTaskId: null, status: status ?? task.status };
+
+    let after: { id: number; position: number } | null = null;
+    if (afterTaskId !== null) {
+      if (afterTaskId === id) {
+        throw invalidMove('A task cannot be placed after itself');
+      }
+      // must be a top-level card in the TARGET column of the SAME project
+      after = await tx.task.findFirst({ where: { id: afterTaskId, ...column }, select: { id: true, position: true } });
+      if (!after) {
+        throw invalidMove('afterTaskId must be a task in the target column');
+      }
+    }
+
+    let { prev, next } = await findNeighbours(tx, column, id, after);
+    let position = positionBetween(prev, next);
+    if (position === null) {
+      // No room left between the neighbours: renumber the column, then the
+      // neighbours are POSITION_GAP apart and the midpoint always fits.
+      await rebalanceColumn(tx, column, id);
+      if (after) {
+        after = await tx.task.findUniqueOrThrow({ where: { id: after.id }, select: { id: true, position: true } });
+      }
+      ({ prev, next } = await findNeighbours(tx, column, id, after));
+      position = positionBetween(prev, next)!;
+    }
+
+    await tx.task.update({ where: { id }, data: { status: column.status, position } });
+  });
+  return loadTaskDetail(id);
+}
+
+function invalidMove(message: string) {
+  return new AppError(400, 'INVALID_MOVE', message);
 }
 
 // Deleting a task also deletes its subtasks and comments

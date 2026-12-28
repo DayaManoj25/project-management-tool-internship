@@ -54,6 +54,16 @@ export const updateTaskSchema = z
     message: 'Send at least one field to change',
   });
 
+// PATCH /tasks/:id/position   (drag and drop)
+// body: { "status": "IN_PROGRESS", "afterTaskId": 12 }  -> right after card 12
+//       { "afterTaskId": null }                         -> top of its current column
+// afterTaskId is REQUIRED (null is an explicit "top"), so a forgotten field
+// can't silently move the card.
+export const moveTaskSchema = z.object({
+  status: z.enum(TaskStatus).optional(),
+  afterTaskId: dbId.nullable(),
+});
+
 // /tasks/:id/comments/:commentId
 export const commentParamsSchema = z.object({ id: dbId, commentId: dbId });
 
@@ -65,3 +75,4 @@ export const commentBodySchema = z.object({
 export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>;
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type MoveTaskInput = z.infer<typeof moveTaskSchema>;
