@@ -1,9 +1,12 @@
+/// <reference types="vitest/config" />
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  // tailwindcss(): generates only the utility classes our components use
+  plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
     // Dev-only proxy: plays the role Nginx plays in production.
@@ -27,5 +30,11 @@ export default defineConfig({
       usePolling: process.env.WATCH_POLLING === 'true',
       interval: 300,
     },
+  },
+  // Vitest (unit + component tests) reuses this Vite config.
+  // jsdom = a fake browser (DOM) inside Node, so components can render in tests.
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
   },
 })

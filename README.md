@@ -17,7 +17,8 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 9a: Workspaces, projects and project members API
 - [x] Step 9b: Tasks, subtasks and comments API
 - [x] Step 10: Task ordering (drag and drop)
-- [ ] Step 11: Frontend: login and kanban board
+- [x] Step 11: Frontend: login, projects list and kanban board with drag and drop
+- [ ] Step 12: Dashboard and CI pipeline
 
 ## Quick start
 
@@ -32,6 +33,7 @@ Requirements: Docker Desktop, and `make` (optional, for the shortcuts below).
 | `make ps` | Show services and health | |
 | `make test` | Run backend tests (needs `make dev` running; uses a separate `teamflow_test` DB) | |
 | `make test-coverage` | Tests + coverage report | |
+| `make test-frontend` | Run frontend tests (Vitest + React Testing Library; needs `make dev` running) | |
 | `make seed` | Wipe and re-create the demo data | |
 | `make migrate name=xyz` | Create + apply a migration after editing `schema.prisma` (dev) | |
 | `make db-shell` | SQL prompt inside Postgres (`\q` to exit) | |
@@ -189,6 +191,23 @@ Each card has a `position` (float). A column is sorted by `(position, id)`, serv
 - **Rebalancing:** after about 20 drops into the same gap, the gap gets smaller than 0.001. The column is then renumbered 1000, 2000, 3000… in one `UPDATE … FROM (SELECT ROW_NUMBER() OVER (ORDER BY position, id))` statement, and the move is retried. This is rare, so moves stay O(1) on average.
 - **Concurrent drops into the same gap** run in a serializable transaction. The second one is retried, sees the first card, and takes a different spot, so cards never share a position (covered by a concurrency test).
 
+### Frontend
+
+React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd-kit.
+
+| Page | What it does |
+|---|---|
+| `/login` | Log in; afterwards returns you to the page you originally asked for |
+| `/` | Your projects (archived ones are marked) |
+| `/projects/:id` | Kanban board: 4 columns, drag cards within and between columns (mouse or keyboard), add tasks; archived projects are read-only |
+
+- **Tokens:** the access token lives only in memory (not `localStorage`, which any injected script could read). On page load, the httpOnly refresh cookie gets a new one, so a reload keeps you logged in.
+- **Automatic refresh:** a 401 from the API triggers one refresh and a retry. Parallel 401s share **one** refresh request ("single flight"). This matters because the backend rotates refresh tokens and treats a reused one as theft (React's StrictMode also runs startup effects twice in development).
+- **Server data** is cached by TanStack Query under keys like `['tasks', projectId]`. 4xx errors are not retried.
+- **Drag and drop is optimistic:** the card stays where you dropped it immediately. The app then sends `PATCH /tasks/:id/position { status, afterTaskId }` and refetches the real order. If the server refuses, it rolls back and shows the error.
+- The UI hides actions the user can't perform, but **the backend enforces every permission**. Hiding a button is not security.
+- **Tests:** pure board logic, the API client's refresh logic, and full flows (login, session restore, logout, board, add task, 404) rendered against a fake backend. Drag and drop was also checked in a real browser, since jsdom has no layout.
+
 ### Security middleware
 
 - **Helmet:** security headers (`X-Content-Type-Options: nosniff`, HSTS, CSP, `X-Frame-Options`), and hides `X-Powered-By`.
@@ -233,7 +252,7 @@ Then open http://localhost:4000/api/v1/health. You should see `{"status":"ok", .
 ```
 teamflow/
   backend/     Express + TypeScript REST API
-  frontend/    React + TypeScript (Vite) app
+  frontend/    React + TypeScript (Vite) app: src/lib (API client), src/auth, src/pages, src/features/board
   nginx/       Nginx reverse proxy config
   .github/     CI pipeline (coming soon)
 ```

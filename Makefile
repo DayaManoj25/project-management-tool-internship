@@ -5,7 +5,7 @@
 #           <TAB>command        <- the indent MUST be a real TAB character
 #
 # .PHONY tells make these are command names, not files to build.
-.PHONY: help dev up down logs ps test test-coverage seed migrate db-shell clean
+.PHONY: help dev up down logs ps test test-coverage test-frontend seed migrate db-shell clean
 
 # Base command for the production-like stack
 COMPOSE = docker compose
@@ -28,6 +28,7 @@ help:
 	@echo   make ps     - show running services and health
 	@echo   make test   - run backend tests - needs make dev running
 	@echo   make test-coverage - tests plus a coverage report
+	@echo   make test-frontend - run frontend tests - needs make dev running
 	@echo   make seed   - WIPE and re-create the demo data
 	@echo   make migrate name=xyz - create a migration after editing schema.prisma - dev only
 	@echo   make db-shell - open a SQL prompt inside Postgres - type \q to exit
@@ -63,6 +64,10 @@ test:
 
 test-coverage:
 	$(COMPOSE) exec backend npm run test:coverage
+
+# Frontend tests (Vitest + React Testing Library) in the DEV frontend container
+test-frontend:
+	$(COMPOSE) exec frontend npm test
 
 # Wipes all data and re-seeds. (On normal startup the seed only runs if the
 # database is empty, so your own test data survives restarts.)
