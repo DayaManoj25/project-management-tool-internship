@@ -5,6 +5,7 @@ import { applyColumnsToTasks, groupIntoColumns, moveCard, moveRequestFor, type C
 const task = (id: number, status: TaskStatus, position: number): Task => ({
   id,
   title: `Task ${id}`,
+  description: null,
   status,
   position,
   priority: 'MEDIUM',

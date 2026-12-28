@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { AuthProvider } from './auth/AuthProvider.tsx'
 import { ApiError } from './lib/api.ts'
+import { ThemeProvider } from './theme/ThemeProvider.tsx'
 import './index.css'
 
 // One cache for all server data (projects, tasks...).
@@ -19,15 +20,17 @@ const queryClient = new QueryClient({
 })
 
 // Providers wrap the app so every component can use them:
-// data cache -> URL routing -> login state -> the pages
+// theme -> data cache -> URL routing -> login state -> the pages
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
   </StrictMode>,
 )

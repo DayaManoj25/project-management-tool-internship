@@ -1,56 +1,70 @@
-import { Link, NavLink, Outlet } from 'react-router'
+import { FolderKanban, LayoutDashboard, LogOut, Network, Users } from 'lucide-react'
+import { NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/auth-context'
+import { ThemeToggle } from '../theme/ThemeToggle'
 import { Avatar } from './Avatar'
+import { Logo } from './Logo'
 
-// The frame around every logged-in page: top bar + the current page (<Outlet />)
+const NAV = [
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/projects', label: 'Projects', icon: FolderKanban },
+  { to: '/teams', label: 'Teams', icon: Users },
+  { to: '/org-chart', label: 'Org chart', icon: Network },
+]
+
+// The frame around every logged-in page: a slim icon rail on the left
+// (navigation on top, theme / log out / you at the bottom) and the page.
 export function AppLayout() {
   const { state, logout } = useAuth()
   const user = state.status === 'authenticated' ? state.user : null
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <nav className="flex items-center gap-6">
-            <Link to="/" className="text-lg font-bold text-indigo-700">
-              TeamFlow
-            </Link>
-            {/* NavLink knows whether its page is the current one (isActive) */}
-            {[
-              { to: '/', label: 'Dashboard' },
-              { to: '/projects', label: 'Projects' },
-            ].map(({ to, label }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                className={({ isActive }) =>
-                  `text-sm ${isActive ? 'font-semibold text-slate-900' : 'text-slate-500 hover:text-slate-800'}`
-                }
-              >
-                {label}
-              </NavLink>
-            ))}
-          </nav>
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 flex h-screen w-16 shrink-0 flex-col items-center gap-2 border-r border-line bg-sidebar py-4">
+        <div className="mb-4">
+          <Logo />
+        </div>
+        <nav aria-label="Main" className="flex flex-col items-center gap-2">
+          {NAV.map(({ to, label, icon: Icon }) => (
+            // NavLink knows whether its page is the current one (isActive).
+            // Icon-only buttons need a text name for screen readers: aria-label.
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              aria-label={label}
+              title={label}
+              className={({ isActive }) =>
+                `flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                  isActive ? 'bg-ink text-canvas' : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`
+              }
+            >
+              <Icon size={18} aria-hidden />
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="mt-auto flex flex-col items-center gap-2">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => void logout()}
+            aria-label="Log out"
+            title="Log out"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink"
+          >
+            <LogOut size={18} aria-hidden />
+          </button>
           {user && (
-            <div className="flex items-center gap-3">
+            <div className="mt-2" title={`${user.name} · ${user.role.toLowerCase()}`}>
               <Avatar user={user} />
-              <div className="text-sm leading-tight">
-                <div className="font-medium">{user.name}</div>
-                <div className="text-xs text-slate-500">{user.role.toLowerCase()}</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => void logout()}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
-              >
-                Log out
-              </button>
             </div>
           )}
         </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-6">
+      </aside>
+
+      <main className="min-w-0 flex-1">
         <Outlet />
       </main>
     </div>

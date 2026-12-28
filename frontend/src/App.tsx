@@ -5,7 +5,10 @@ import { AppLayout } from './components/AppLayout'
 import { BoardPage } from './pages/BoardPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { OrgChartPage } from './pages/OrgChartPage'
 import { ProjectsPage } from './pages/ProjectsPage'
+import { TeamBoardPage } from './pages/TeamBoardPage'
+import { TeamsPage } from './pages/TeamsPage'
 
 // CODE SPLITTING: the dashboard needs the chart library (Recharts + d3), about
 // half of all our JavaScript. lazy() moves it into a separate file that is
@@ -30,13 +33,16 @@ export default function App() {
         <Route
           path="/"
           element={
-            <Suspense fallback={<p className="text-slate-500">Loading dashboard…</p>}>
+            <Suspense fallback={<p className="p-6 text-muted">Loading dashboard…</p>}>
               <DashboardPage />
             </Suspense>
           }
         />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/:projectId" element={<BoardPage />} />
+        <Route path="/teams" element={<TeamsPage />} />
+        <Route path="/teams/:teamId" element={<TeamBoardPage />} />
+        <Route path="/org-chart" element={<OrgChartPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

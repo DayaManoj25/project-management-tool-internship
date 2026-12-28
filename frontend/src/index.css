@@ -1,7 +1,86 @@
 /* Tailwind CSS v4: one import. Components use utility classes such as
-   "rounded-lg bg-white p-3"; only the classes actually used end up in the build. */
+   "rounded-xl bg-surface p-3"; only the classes actually used end up in the build. */
 @import 'tailwindcss';
 
+/* DARK MODE = a "dark" class on <html>. It is set by a tiny script in
+   index.html BEFORE React starts, so the page never flashes white. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* THEME TOKENS: components use names that describe the ROLE of a colour
+   (surface, muted text, accent...) instead of fixed colours. Each name points
+   to a CSS variable, and the variables change when <html> has class="dark".
+   One place to change the whole look; no "dark:" prefix on every element. */
+@theme inline {
+  --color-canvas: var(--canvas); /* page background */
+  --color-sidebar: var(--sidebar); /* left navigation rail */
+  --color-surface: var(--surface); /* cards, panels */
+  --color-surface-2: var(--surface-2); /* raised controls, hover, pills */
+  --color-line: var(--line); /* borders and dividers */
+  --color-ink: var(--ink); /* main text */
+  --color-muted: var(--muted); /* secondary text */
+  --color-faint: var(--faint); /* hints, placeholders */
+  --color-accent: var(--accent); /* links, focus, active items */
+  --color-accent-bg: var(--accent-bg); /* primary buttons (white text on it) */
+  --color-accent-bg-hover: var(--accent-bg-hover);
+  --color-accent-soft: var(--accent-soft); /* avatar background, selected filters */
+  --color-danger: var(--danger); /* error and "overdue" text */
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+}
+
+:root {
+  --canvas: #f6f6f7;
+  --sidebar: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f0f0f2;
+  --line: #e4e4e7;
+  --ink: #18181b;
+  --muted: #6b6b74;
+  --faint: #a1a1aa;
+  --accent: #1d5fd6;
+  --accent-bg: #2563eb;
+  --accent-bg-hover: #1d4ed8;
+  --accent-soft: #dbe7fd;
+  --danger: #c02626;
+  --danger-soft: #fdecec;
+  --warn: #92400e;
+  --warn-soft: #fff7e6;
+  color-scheme: light; /* native controls (inputs, scrollbars) match */
+}
+
+/* Near-black, neutral greys (no blue tint), one bright blue accent */
+.dark {
+  --canvas: #0b0b0c;
+  --sidebar: #111113;
+  --surface: #161618;
+  --surface-2: #1f1f22;
+  --line: #2a2a2e;
+  --ink: #ececee;
+  --muted: #8f8f98;
+  --faint: #5d5d66;
+  --accent: #6ea2ff;
+  --accent-bg: #2f6ff0;
+  --accent-bg-hover: #4580f5;
+  --accent-soft: #1a2a4d;
+  --danger: #ff8a80;
+  --danger-soft: #3a1414;
+  --warn: #f5c451;
+  --warn-soft: #36290b;
+  color-scheme: dark;
+}
+
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-canvas text-ink antialiased;
+}
+
+/* Label chip: a soft tint of the label's own colour, text readable in both themes.
+   Usage: <span class="label-chip" style="--label: #d73a4a">bug</span> */
+.label-chip {
+  background: color-mix(in srgb, var(--label) 16%, transparent);
+  color: color-mix(in srgb, var(--label) 75%, black);
+}
+.dark .label-chip {
+  background: color-mix(in srgb, var(--label) 20%, transparent);
+  color: color-mix(in srgb, var(--label) 55%, white);
 }

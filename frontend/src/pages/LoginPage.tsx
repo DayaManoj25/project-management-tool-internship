@@ -1,12 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useAuth } from '../auth/auth-context'
+import { Logo } from '../components/Logo'
 import { ApiError } from '../lib/api'
+import { ThemeToggle } from '../theme/ThemeToggle'
+
+const input =
+  'mt-1.5 w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-ink placeholder:text-faint focus:border-accent focus:outline-none'
 
 export function LoginPage() {
   const { state, login } = useAuth()
   const location = useLocation()
-  // Where to go after login: the page that sent us here, or the projects list
+  // Where to go after login: the page that sent us here, or the dashboard
   const from = (location.state as { from?: string } | null)?.from ?? '/'
 
   const [email, setEmail] = useState('')
@@ -33,15 +38,21 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div>
-          <h1 className="text-2xl font-bold text-indigo-700">TeamFlow</h1>
-          <p className="text-sm text-slate-500">Log in to your workspace</p>
+    <div className="relative flex min-h-screen items-center justify-center px-4">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
+      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-5 rounded-3xl border border-line bg-surface p-8 shadow-xl">
+        <div className="flex items-center gap-3">
+          <Logo size={40} />
+          <div>
+            <h1 className="text-xl font-semibold">TeamFlow</h1>
+            <p className="text-sm text-muted">Log in to your workspace</p>
+          </div>
         </div>
 
         {error && (
-          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
             {error}
           </p>
         )}
@@ -54,7 +65,8 @@ export function LoginPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            placeholder="you@teamflow.example"
+            className={input}
           />
         </label>
 
@@ -66,21 +78,21 @@ export function LoginPage() {
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            className={input}
           />
         </label>
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-md bg-indigo-600 px-3 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          className="w-full rounded-xl bg-accent-bg px-3 py-2.5 font-medium text-white hover:bg-accent-bg-hover disabled:opacity-60"
         >
           {submitting ? 'Logging in…' : 'Log in'}
         </button>
 
         {/* Seeded fake demo accounts (see README), to make trying the app easy */}
-        <p className="text-xs text-slate-500">
-          Demo: <code>leo@teamflow.example</code> / <code>Password123!</code>
+        <p className="text-center text-xs text-muted">
+          Demo: <code className="text-ink">leo@teamflow.example</code> / <code className="text-ink">Password123!</code>
         </p>
       </form>
     </div>

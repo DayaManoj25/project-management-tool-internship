@@ -6,7 +6,8 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { setAccessToken } from './lib/api'
-import type { Dashboard, ProjectDetail, ProjectListItem, Task, User } from './lib/types'
+import { ThemeProvider } from './theme/ThemeProvider'
+import type { Dashboard, OrgNode, ProjectDetail, ProjectListItem, Task, TeamBoard, User } from './lib/types'
 import { fakeBackend, json } from './test/fake-backend'
 
 // COMPONENT/FLOW tests: render the real app (router, auth, data cache) against
@@ -35,6 +36,7 @@ const website: ProjectListItem = {
 const card = (id: number, title: string, status: Task['status']): Task => ({
   id,
   title,
+  description: `About ${title}`,
   status,
   position: id * 1000,
   priority: 'HIGH',
@@ -48,13 +50,15 @@ const card = (id: number, title: string, status: Task['status']): Task => ({
 function renderApp(path = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[path]}>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ThemeProvider>,
   )
 }
 
@@ -104,8 +108,8 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByRole('heading', { name: 'Your projects' })).toBeInTheDocument()
-    expect(screen.getByText('Website Redesign')).toBeInTheDocument()
-    expect(screen.getByText('Leo Martins')).toBeInTheDocument() // top bar
+    expect(await screen.findByText('Website Redesign')).toBeInTheDocument() // the list loads after the header
+    expect(screen.getByTitle('Leo Martins · member')).toBeInTheDocument() // sidebar avatar
   })
 
   it("shows the backend's message when the login is rejected", async () => {
@@ -128,6 +132,7 @@ describe('login', () => {
       'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
       'GET /auth/me': () => json(200, { user: leo }),
       ...dashboardRoutes,
+      'GET /users/4/tasks': () => json(200, { tasks: [] }),
     })
     renderApp('/')
 
@@ -181,7 +186,7 @@ describe('board', () => {
     expect(within(todo).getByText('bug')).toBeInTheDocument() // label
     expect(within(screen.getByRole('region', { name: 'Done' })).getByText('Write docs')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'In progress' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: '+ Add task' })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /^Add task to / })).toHaveLength(4)
   })
 
   it('makes an archived project read-only', async () => {
@@ -189,7 +194,7 @@ describe('board', () => {
     renderApp('/projects/1')
 
     expect(await screen.findByText(/archived: the board is read-only/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ Add task' })).not.toBeInTheDocument()
+    expect(screen.queryAllByRole('button', { name: /add task/i })).toHaveLength(0)
   })
 
   it('adds a task to a column', async () => {
@@ -201,7 +206,7 @@ describe('board', () => {
     renderApp('/projects/1')
 
     const review = await screen.findByRole('region', { name: 'In review' })
-    await user.click(within(review).getByRole('button', { name: '+ Add task' }))
+    await user.click(within(review).getByRole('button', { name: 'Add task to In review' }))
     await user.type(within(review).getByLabelText('New task title'), 'New one{Enter}')
 
     const create = backend.calls.find((c) => c.method === 'POST' && c.path === '/projects/1/tasks')
@@ -224,6 +229,7 @@ describe('dashboard', () => {
     'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
     'GET /auth/me': () => json(200, { user: leo }),
     ...dashboardRoutes,
+    'GET /users/4/tasks': () => json(200, { tasks: [] }),
   }
 
   it('shows the totals, progress per project and the overdue list', async () => {
@@ -231,9 +237,9 @@ describe('dashboard', () => {
     renderApp('/')
 
     const totals = await screen.findByRole('region', { name: 'Totals' })
-    expect(within(totals).getByText('Open tasks').parentElement).toHaveTextContent('11')
-    expect(within(totals).getByText('Overdue').parentElement).toHaveTextContent('12')
-    expect(within(totals).getByText('Assigned to you').parentElement).toHaveTextContent('4')
+    expect(within(totals).getByRole('group', { name: 'Open tasks' })).toHaveTextContent('11')
+    expect(within(totals).getByRole('group', { name: 'Overdue' })).toHaveTextContent('12')
+    expect(within(totals).getByRole('group', { name: 'Assigned to you' })).toHaveTextContent('4')
 
     expect(screen.getByRole('meter', { name: 'Website Redesign progress' })).toHaveAttribute('aria-valuenow', '21')
     expect(screen.getByText('3/14 done · 21%')).toBeInTheDocument()
@@ -253,5 +259,125 @@ describe('dashboard', () => {
     expect(rows).toEqual(['StatusTasks', 'To do7', 'In progress1', 'In review3', 'Done3'])
     // the chart also describes itself for screen readers
     expect(screen.getByRole('img', { name: 'To do: 7, In progress: 1, In review: 3, Done: 3' })).toBeInTheDocument()
+  })
+})
+
+describe('board toolbar', () => {
+  it('filters cards by search text and "Me", and turns dragging off while filtering', async () => {
+    const user = userEvent.setup()
+    const project: ProjectDetail = { ...website, members: [], _count: { tasks: 2 } }
+    const other = { ...card(2, 'Write docs', 'TODO'), assignee: { id: 9, name: 'Someone Else', avatarUrl: null } }
+    fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      'GET /projects/1': () => json(200, { project }),
+      'GET /projects/1/tasks': () => json(200, { tasks: [card(1, 'Fix login bug', 'TODO'), other] }),
+    })
+    renderApp('/projects/1')
+
+    const todo = await screen.findByRole('region', { name: 'To do' })
+    await user.type(screen.getByLabelText('Search tasks'), 'docs')
+    expect(within(todo).queryByText('Fix login bug')).not.toBeInTheDocument()
+    expect(within(todo).getByText('Write docs')).toBeInTheDocument()
+    expect(screen.getByText(/Showing 1 of 2 tasks/)).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Search tasks'))
+    await user.click(screen.getByRole('button', { name: 'Me' })) // only Leo's cards
+    expect(within(todo).getByText('Fix login bug')).toBeInTheDocument()
+    expect(within(todo).queryByText('Write docs')).not.toBeInTheDocument()
+  })
+})
+
+describe('teams', () => {
+  const session = {
+    'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+    'GET /auth/me': () => json(200, { user: leo }),
+  }
+  const hana = { id: 7, name: 'Hana Kimura', avatarUrl: null }
+  const board: TeamBoard = {
+    id: 2,
+    name: 'Engineering',
+    members: [
+      {
+        user: { ...hana, status: 'AVAILABLE' },
+        designation: 'Engineering Team Lead',
+        isLead: true,
+        reportsTo: { id: 2, name: 'Maya Fernandes', avatarUrl: null },
+        tasks: { assigned: 0, inProgress: 0, done: 0, overdue: 0 },
+      },
+      {
+        user: { id: 4, name: 'Leo Martins', avatarUrl: null, status: 'BUSY' },
+        designation: 'Frontend Engineer',
+        isLead: false,
+        reportsTo: hana,
+        tasks: { assigned: 5, inProgress: 2, done: 1, overdue: 3 },
+      },
+    ],
+  }
+
+  it('shows a card per member with status and workload, and opens their tasks', async () => {
+    const user = userEvent.setup()
+    fakeBackend({
+      ...session,
+      'GET /teams/2/board': () => json(200, { board }),
+      'GET /users/4/tasks': () =>
+        json(200, {
+          tasks: [{ id: 1, title: 'Fix login bug', status: 'IN_PROGRESS', priority: 'HIGH', dueDate: null, parentTaskId: null, project: { id: 1, name: 'Website Redesign' } }],
+        }),
+    })
+    renderApp('/teams/2')
+
+    const leoCard = await screen.findByRole('button', { name: 'Leo Martins: open tasks and workload' })
+    expect(leoCard).toHaveTextContent('Frontend Engineer')
+    expect(leoCard).toHaveTextContent('Busy') // presence: text, not only a colour
+    expect(leoCard).toHaveTextContent('Reports to')
+    expect(within(leoCard).getByText('Overdue').previousSibling).toHaveTextContent('3')
+    expect(screen.getByLabelText('Team lead')).toBeInTheDocument() // Hana's crown
+
+    await user.click(leoCard)
+    const panel = await screen.findByRole('dialog', { name: "Leo Martins's tasks" })
+    expect(await within(panel).findByText('Fix login bug')).toBeInTheDocument()
+    expect(within(panel).getByText('Website Redesign')).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('draws the org chart as nested levels', async () => {
+    const node = (userId: number, name: string, designation: string, reports: OrgNode[] = [], depth = 0): OrgNode => ({
+      userId,
+      name,
+      avatarUrl: null,
+      designation,
+      team: { id: 1, name: 'Leadership' },
+      depth,
+      reports,
+    })
+    const roots = [node(1, 'Ava Admin', 'Head of Operations', [node(2, 'Maya Fernandes', 'Engineering Manager', [node(7, 'Hana Kimura', 'Team Lead')])])]
+    fakeBackend({ ...session, 'GET /org-chart': () => json(200, { roots }) })
+    renderApp('/org-chart')
+
+    const underAva = await screen.findByRole('list', { name: 'Reports to Ava Admin' })
+    expect(within(underAva).getByText('Maya Fernandes')).toBeInTheDocument()
+    const underMaya = within(underAva).getByRole('list', { name: 'Reports to Maya Fernandes' })
+    expect(within(underMaya).getByText('Hana Kimura')).toBeInTheDocument()
+    expect(screen.getByText('Head of Operations')).toBeInTheDocument()
+  })
+})
+
+describe('theme', () => {
+  it('switches between dark and light and remembers the choice', async () => {
+    const user = userEvent.setup()
+    document.documentElement.classList.add('dark') // what index.html does by default
+    fakeBackend({ 'POST /auth/refresh': () => json(401, {}) })
+    renderApp('/login')
+
+    await user.click(await screen.findByRole('button', { name: 'Switch to light theme' }))
+    expect(document.documentElement).not.toHaveClass('dark')
+    expect(localStorage.getItem('teamflow-theme')).toBe('light')
+
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    expect(document.documentElement).toHaveClass('dark')
+    expect(localStorage.getItem('teamflow-theme')).toBe('dark')
   })
 })

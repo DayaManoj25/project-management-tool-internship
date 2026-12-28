@@ -25,7 +25,7 @@ A containerized project and team management platform: projects, kanban tasks, te
 **Phase 1 complete.** Phase 2 (Team Board and leave management):
 
 - [x] Step 13: Teams, reporting lines and org chart API
-- [ ] Step 14: Team Board and org chart pages
+- [x] Step 14: Team Board and org chart pages, plus a dark redesign of the whole UI
 - [ ] Step 15: Leave management API
 - [ ] Step 16: Leave pages, "assignee on leave" warning, who is out this week
 
@@ -131,6 +131,7 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/auth/me` | Bearer | Current user |
 | GET | `/users?search=&role=&page=&pageSize=` | Bearer | Company directory: search by name/email, filter by role, paginated (max 100 per page) |
 | GET | `/users/:id` | Bearer | One user |
+| GET | `/users/:id/tasks` | Bearer | A person's tasks, **only in projects the viewer is a member of** (admins: all) |
 | PATCH | `/users/:id/role` | Bearer, **ADMIN** | Change a user's global role (not your own) |
 | GET | `/workspaces` | Bearer | Workspaces you own or have a project in (admins: all) |
 | POST | `/workspaces` | Bearer, **ADMIN/MANAGER** | Create a workspace; you become its owner |
@@ -151,6 +152,7 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/teams` | Bearer | Teams with their lead and member count |
 | POST | `/teams` | Bearer, **ADMIN** | Create a team `{ name, leadId, leadDesignation? }`; the lead joins it |
 | GET | `/teams/:id` | Bearer | Team with members, designations and who each reports to |
+| GET | `/teams/:id/board` | Bearer | Team Board: each member with status, manager and task counts (assigned, in progress, done, overdue) |
 | PATCH / DELETE | `/teams/:id` | Bearer, **ADMIN** | Rename / change lead (must be a member) / delete |
 | POST | `/teams/:id/members` | Bearer, **ADMIN** | Add `{ userId, designation, reportsToUserId? }` (one team per person) |
 | PATCH / DELETE | `/teams/:id/members/:userId` | Bearer, **ADMIN** | Change designation or manager (no loops) / remove (not the lead) |
@@ -218,20 +220,27 @@ Each card has a `position` (float). A column is sorted by `(position, id)`, serv
 
 ### Frontend
 
-React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd-kit.
+React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd-kit, Recharts, lucide-react icons.
+
+- **Look:** dark by default (near-black, neutral greys, one blue accent), with a light theme one click away. The choice is saved in `localStorage` and applied by a tiny script in `index.html` *before* React starts, so the page never flashes white. Colours are **theme tokens** (`bg-surface`, `text-muted`, …) backed by CSS variables, so the whole theme lives in one place (`src/index.css`). Chart colours are checked separately for each theme.
+- **Layout:** a slim icon sidebar (Dashboard, Projects, Teams, Org chart; theme toggle, log out and your avatar at the bottom) and a page header with actions.
 
 | Page | What it does |
 |---|---|
 | `/login` | Log in; afterwards returns you to the page you originally asked for |
 | `/` | Dashboard: totals, tasks-by-status chart (with a table view), progress per project, overdue tasks |
 | `/projects` | Your projects (archived ones are marked) |
-| `/projects/:id` | Kanban board: 4 columns, drag cards within and between columns (mouse or keyboard), add tasks; archived projects are read-only |
+| `/projects/:id` | Kanban board: search, "Me" and priority filters; drag cards within and between columns (mouse or keyboard); add tasks; archived projects are read-only |
+| `/teams` | Teams with their lead and size |
+| `/teams/:id` | Team Board: a card per member (designation, manager, status, workload); click a card to see their tasks |
+| `/org-chart` | The reporting tree, level by level |
 
 - **Tokens:** the access token lives only in memory (not `localStorage`, which any injected script could read). On page load, the httpOnly refresh cookie gets a new one, so a reload keeps you logged in.
 - **Automatic refresh:** a 401 from the API triggers one refresh and a retry. Parallel 401s share **one** refresh request ("single flight"). This matters because the backend rotates refresh tokens and treats a reused one as theft (React's StrictMode also runs startup effects twice in development).
 - **Server data** is cached by TanStack Query under keys like `['tasks', projectId]`. 4xx errors are not retried.
 - **Drag and drop is optimistic:** the card stays where you dropped it immediately. The app then sends `PATCH /tasks/:id/position { status, afterTaskId }` and refetches the real order. If the server refuses, it rolls back and shows the error.
 - The UI hides actions the user can't perform, but **the backend enforces every permission**. Hiding a button is not security.
+- **Windows note:** `npm test` starts Vitest through `scripts/vitest.mjs`, which always uses the same spelling of the drive letter (`C:\` rather than `c:\`). Otherwise Vitest can load itself twice and every test fails with "failed to find the current suite".
 - **Tests:** pure board logic, the API client's refresh logic, and full flows (login, session restore, logout, board, add task, 404) rendered against a fake backend. Drag and drop was also checked in a real browser, since jsdom has no layout.
 
 ### Continuous integration

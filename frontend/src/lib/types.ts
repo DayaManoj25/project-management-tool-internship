@@ -13,9 +13,11 @@ export interface User {
   email: string
   role: Role
   avatarUrl: string | null
-  status: 'AVAILABLE' | 'BUSY' | 'ON_LEAVE'
+  status: PresenceStatus
   createdAt: string
 }
+
+export type PresenceStatus = 'AVAILABLE' | 'BUSY' | 'ON_LEAVE'
 
 // A person shown on a card (assignee, reporter)
 export interface UserSummary {
@@ -62,6 +64,7 @@ export interface ProjectDetail extends Omit<ProjectListItem, '_count'> {
 export interface Task {
   id: number
   title: string
+  description: string | null
   status: TaskStatus
   priority: TaskPriority
   position: number
@@ -86,4 +89,48 @@ export interface Dashboard {
     project: { id: number; name: string }
     assignee: UserSummary | null
   }[]
+}
+
+// ---- Teams (Phase 2) ----
+
+export interface TeamListItem {
+  id: number
+  name: string
+  lead: UserSummary
+  _count: { members: number }
+}
+
+// GET /teams/:id/board: one card per member with workload counts
+export interface TeamBoard {
+  id: number
+  name: string
+  members: {
+    user: UserSummary & { status: PresenceStatus }
+    designation: string
+    isLead: boolean
+    reportsTo: UserSummary | null
+    tasks: { assigned: number; inProgress: number; done: number; overdue: number }
+  }[]
+}
+
+// GET /users/:id/tasks (only tasks in projects the viewer can see)
+export interface UserTask {
+  id: number
+  title: string
+  status: TaskStatus
+  priority: TaskPriority
+  dueDate: string | null
+  parentTaskId: number | null
+  project: { id: number; name: string }
+}
+
+// GET /org-chart
+export interface OrgNode {
+  userId: number
+  name: string
+  avatarUrl: string | null
+  designation: string
+  team: { id: number; name: string }
+  depth: number
+  reports: OrgNode[]
 }

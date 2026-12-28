@@ -10,7 +10,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation()
 
   if (state.status === 'loading') {
-    return <p className="p-8 text-slate-500">Loading…</p>
+    return <p className="p-8 text-muted">Loading…</p>
   }
   if (state.status === 'anonymous') {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />

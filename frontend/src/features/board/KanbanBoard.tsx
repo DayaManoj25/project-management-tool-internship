@@ -16,7 +16,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSo
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api } from '../../lib/api'
-import { STATUS_LABELS } from '../../lib/format'
+import { STATUS_DOTS, STATUS_LABELS } from '../../lib/format'
 import type { Task, TaskStatus } from '../../lib/types'
 import { AddTaskForm } from './AddTaskForm'
 import { STATUSES, applyColumnsToTasks, findColumn, groupIntoColumns, moveCard, moveRequestFor, type Columns } from './board-logic'
@@ -37,9 +37,14 @@ interface Props {
   projectId: number
   tasks: Task[]
   readOnly: boolean // archived project: look, don't touch
+  // Filters are active: the board shows only SOME cards, so dragging is off
+  // (a position "after card X" among hidden cards would surprise the user)
+  dragDisabled?: boolean
+  addFormStatus: TaskStatus | null // which column's "Add task" form is open
+  onAddFormStatusChange: (status: TaskStatus | null) => void
 }
 
-export function KanbanBoard({ projectId, tasks, readOnly }: Props) {
+export function KanbanBoard({ projectId, tasks, readOnly, dragDisabled = false, addFormStatus, onAddFormStatusChange }: Props) {
   const queryClient = useQueryClient()
   const tasksKey = ['tasks', projectId]
 
@@ -138,7 +143,7 @@ export function KanbanBoard({ projectId, tasks, readOnly }: Props) {
   return (
     <div>
       {moveError && (
-        <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
           {moveError}
         </p>
       )}
@@ -150,7 +155,7 @@ export function KanbanBoard({ projectId, tasks, readOnly }: Props) {
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
       >
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {STATUSES.map((status) => (
             <BoardColumn
               key={status}
@@ -158,6 +163,9 @@ export function KanbanBoard({ projectId, tasks, readOnly }: Props) {
               tasks={columns[status].flatMap((id) => byId.get(id) ?? [])}
               projectId={projectId}
               readOnly={readOnly}
+              dragDisabled={readOnly || dragDisabled}
+              addFormOpen={addFormStatus === status}
+              onAddFormOpenChange={(open) => onAddFormStatusChange(open ? status : null)}
             />
           ))}
         </div>
@@ -168,28 +176,48 @@ export function KanbanBoard({ projectId, tasks, readOnly }: Props) {
   )
 }
 
-function BoardColumn({ status, tasks, projectId, readOnly }: { status: TaskStatus; tasks: Task[]; projectId: number; readOnly: boolean }) {
+function BoardColumn({
+  status,
+  tasks,
+  projectId,
+  readOnly,
+  dragDisabled,
+  addFormOpen,
+  onAddFormOpenChange,
+}: {
+  status: TaskStatus
+  tasks: Task[]
+  projectId: number
+  readOnly: boolean
+  dragDisabled: boolean
+  addFormOpen: boolean
+  onAddFormOpenChange: (open: boolean) => void
+}) {
   // The whole column is a drop zone, so cards can be dropped into an EMPTY column
-  const { setNodeRef, isOver } = useDroppable({ id: columnDropId(status), disabled: readOnly })
+  const { setNodeRef, isOver } = useDroppable({ id: columnDropId(status), disabled: dragDisabled })
   return (
-    <section
-      aria-label={STATUS_LABELS[status]}
-      className={`flex flex-col rounded-xl bg-slate-100 p-3 ${isOver ? 'ring-2 ring-indigo-300' : ''}`}
-    >
-      <h2 className="mb-3 flex items-center justify-between text-sm font-semibold text-slate-700">
+    <section aria-label={STATUS_LABELS[status]} className="flex flex-col">
+      {/* Header pill: coloured dot (helper) + name + count */}
+      <h2 className="mb-3 inline-flex w-fit items-center gap-2 rounded-lg bg-surface-2 px-3 py-1.5 text-sm font-medium text-ink">
+        <span className={`h-2 w-2 rounded-full ${STATUS_DOTS[status]}`} aria-hidden />
         {STATUS_LABELS[status]}
-        <span className="rounded-full bg-white px-2 text-xs font-normal text-slate-500">{tasks.length}</span>
+        <span className="text-muted">({tasks.length})</span>
       </h2>
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <ul ref={setNodeRef} className="flex min-h-16 flex-1 flex-col gap-2">
+        <ul
+          ref={setNodeRef}
+          className={`flex min-h-24 flex-1 flex-col gap-3 rounded-2xl transition ${
+            isOver ? 'bg-surface-2/60 outline-2 outline-dashed outline-accent/50' : ''
+          }`}
+        >
           {tasks.map((task) => (
-            <SortableTaskCard key={task.id} task={task} disabled={readOnly} />
+            <SortableTaskCard key={task.id} task={task} disabled={dragDisabled} />
           ))}
         </ul>
       </SortableContext>
       {!readOnly && (
-        <div className="mt-2">
-          <AddTaskForm projectId={projectId} status={status} />
+        <div className="mt-3">
+          <AddTaskForm projectId={projectId} status={status} open={addFormOpen} onOpenChange={onAddFormOpenChange} />
         </div>
       )}
     </section>

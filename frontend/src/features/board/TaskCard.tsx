@@ -1,43 +1,75 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { ListChecks, MessageSquare, UserRound } from 'lucide-react'
 import { Avatar } from '../../components/Avatar'
-import { PRIORITY_STYLES, formatDueDate, isOverdue } from '../../lib/format'
+import { PRIORITY_STYLES, dueLabel } from '../../lib/format'
 import type { Task } from '../../lib/types'
 
 // What a card shows. Used both on the board and in the floating "drag overlay".
+//   [labels]                  [due date]
+//   Title
+//   Description preview (3 lines max)
+//   (avatar) [priority]       [💬 2] [☑ 3]
 export function TaskCard({ task, dragging = false }: { task: Task; dragging?: boolean }) {
-  const overdue = isOverdue(task.dueDate, task.status)
+  const due = task.dueDate ? dueLabel(task.dueDate, task.status) : null
   return (
     <div
-      className={`rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm ${dragging ? 'rotate-2 shadow-lg ring-2 ring-indigo-400' : ''}`}
+      className={`rounded-2xl border border-line bg-surface p-4 text-sm ${
+        dragging ? 'rotate-2 shadow-2xl ring-1 ring-accent' : 'shadow-sm'
+      }`}
     >
-      {task.labels.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap gap-1">
           {task.labels.map((label) => (
             <span
               key={label.id}
-              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-white"
-              style={{ backgroundColor: label.color }}
+              className="label-chip rounded-md px-2 py-0.5 text-[11px] font-medium"
+              style={{ '--label': label.color } as React.CSSProperties}
             >
               {label.name}
             </span>
           ))}
         </div>
-      )}
-      <p className="font-medium text-slate-800">{task.title}</p>
-      <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-        <span className={`rounded px-1.5 py-0.5 font-medium ${PRIORITY_STYLES[task.priority]}`}>
-          {task.priority.toLowerCase()}
-        </span>
-        {task.dueDate && (
-          <span className={overdue ? 'font-medium text-red-600' : ''} title={overdue ? 'Overdue' : 'Due date'}>
-            {overdue && '⚠ '}
-            {formatDueDate(task.dueDate)}
+        {due && (
+          <span className={`shrink-0 text-[11px] ${due.overdue ? 'font-medium text-danger' : 'text-muted'}`}>
+            {due.overdue && '⚠ '}
+            {due.text}
           </span>
         )}
-        {task._count.subtasks > 0 && <span title="Subtasks">☑ {task._count.subtasks}</span>}
-        {task._count.comments > 0 && <span title="Comments">💬 {task._count.comments}</span>}
-        <span className="ml-auto">{task.assignee && <Avatar user={task.assignee} size="sm" />}</span>
+      </div>
+
+      <p className="mt-3 font-semibold leading-snug text-ink">{task.title}</p>
+      {task.description && <p className="mt-1.5 line-clamp-3 text-[13px] leading-relaxed text-muted">{task.description}</p>}
+
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {task.assignee ? (
+            <Avatar user={task.assignee} size="sm" />
+          ) : (
+            <span
+              title="Unassigned"
+              aria-label="Unassigned"
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-line text-faint"
+            >
+              <UserRound size={12} aria-hidden />
+            </span>
+          )}
+          <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${PRIORITY_STYLES[task.priority]}`}>
+            {task.priority.toLowerCase()}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 text-[11px] text-muted">
+          {task._count.comments > 0 && (
+            <span title="Comments" className="flex items-center gap-1 rounded-lg border border-line px-1.5 py-1">
+              <MessageSquare size={12} aria-hidden /> {task._count.comments}
+            </span>
+          )}
+          {task._count.subtasks > 0 && (
+            <span title="Subtasks" className="flex items-center gap-1 rounded-lg border border-line px-1.5 py-1">
+              <ListChecks size={12} aria-hidden /> {task._count.subtasks}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -51,7 +83,7 @@ export function SortableTaskCard({ task, disabled }: { task: Task; disabled: boo
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`${isDragging ? 'opacity-40' : ''} ${disabled ? '' : 'cursor-grab active:cursor-grabbing'}`}
+      className={`${isDragging ? 'opacity-30' : ''} ${disabled ? '' : 'cursor-grab active:cursor-grabbing'}`}
       // attributes = accessibility (role, aria-*), listeners = mouse/touch/keyboard handlers
       {...attributes}
       {...listeners}
