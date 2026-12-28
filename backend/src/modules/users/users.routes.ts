@@ -13,6 +13,7 @@ export function createUsersRouter() {
 
   router.get('/', controller.list);
   router.get('/:id', controller.getById);
+  router.get('/:id/tasks', controller.tasks); // filtered by the viewer's projects
   // Read left to right: "logged in -> must be ADMIN -> valid body -> update"
   router.patch('/:id/role', requireRole('ADMIN'), validateBody(updateRoleSchema), controller.updateRole);
 

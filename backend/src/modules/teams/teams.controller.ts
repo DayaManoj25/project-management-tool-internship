@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { idParamsSchema } from '../../lib/schemas';
 import { parseOrThrow } from '../../middleware/validate';
 import { getOrgChart } from './org-chart.service';
+import { getTeamBoard } from './team-board.service';
 import { teamMemberParamsSchema } from './teams.schemas';
 import * as teamsService from './teams.service';
 
@@ -14,6 +15,11 @@ export async function list(_req: Request, res: Response) {
 export async function getById(req: Request, res: Response) {
   const { id } = parseOrThrow(idParamsSchema, req.params);
   res.json({ team: await teamsService.getTeam(id) });
+}
+
+export async function board(req: Request, res: Response) {
+  const { id } = parseOrThrow(idParamsSchema, req.params);
+  res.json({ board: await getTeamBoard(id) });
 }
 
 export async function create(req: Request, res: Response) {

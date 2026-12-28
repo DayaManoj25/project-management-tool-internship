@@ -16,6 +16,7 @@ const taskLabels = { select: { label: { select: labelFields } } } as const;
 export const taskListFields = {
   id: true,
   title: true,
+  description: true, // shown as a 2-3 line preview on the card
   status: true,
   priority: true,
   position: true,
@@ -32,7 +33,6 @@ export const taskListFields = {
 // The full task (GET /tasks/:id, create, update)
 export const taskDetailFields = {
   ...taskListFields,
-  description: true,
   projectId: true,
   reporter: { select: userSummaryFields },
   parent: { select: { id: true, title: true } },

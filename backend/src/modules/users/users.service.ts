@@ -42,6 +42,34 @@ export async function listUsers({ search, role, page, pageSize }: ListUsersQuery
   return { users, page, pageSize, total };
 }
 
+// A person's tasks, for the Team Board side panel. Only tasks in projects the
+// VIEWER is a member of (admins: all): the board shows everyone's NUMBERS, but
+// task titles stay inside the projects people are allowed to see.
+export async function getUserTasks(viewer: AuthUser, userId: number) {
+  await getUser(userId); // 404 if the user doesn't exist
+  return prisma.task.findMany({
+    where: {
+      assigneeId: userId,
+      project: {
+        status: 'ACTIVE',
+        ...(viewer.role !== 'ADMIN' && { members: { some: { userId: viewer.id } } }),
+      },
+    },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      priority: true,
+      dueDate: true,
+      parentTaskId: true,
+      project: { select: { id: true, name: true } },
+    },
+    // unfinished work first (enum order TODO..DONE), then the most urgent due date
+    orderBy: [{ status: 'asc' }, { dueDate: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+    take: 100, // a side panel, not an export
+  });
+}
+
 export async function getUser(id: number) {
   const user = await prisma.user.findUnique({ where: { id }, select: publicUserFields });
   if (!user) {

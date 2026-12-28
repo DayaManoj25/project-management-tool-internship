@@ -15,6 +15,7 @@ export function createTeamsRouter() {
   router.get('/', controller.list);
   router.post('/', adminOnly, validateBody(createTeamSchema), controller.create);
   router.get('/:id', controller.getById);
+  router.get('/:id/board', controller.board); // members + workload counts
   router.patch('/:id', adminOnly, validateBody(updateTeamSchema), controller.update);
   router.delete('/:id', adminOnly, controller.remove);
 
