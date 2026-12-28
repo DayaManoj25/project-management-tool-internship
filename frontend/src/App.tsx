@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { Route, Routes } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppLayout } from './components/AppLayout'
@@ -5,6 +6,12 @@ import { BoardPage } from './pages/BoardPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProjectsPage } from './pages/ProjectsPage'
+
+// CODE SPLITTING: the dashboard needs the chart library (Recharts + d3), about
+// half of all our JavaScript. lazy() moves it into a separate file that is
+// downloaded only when the dashboard is first shown, so the login page and
+// the board load faster.
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
 
 // CLIENT-SIDE ROUTING: the URL decides which page component is shown, without
 // asking the server for a new HTML page (Nginx serves index.html for any path).
@@ -20,7 +27,15 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route path="/" element={<ProjectsPage />} />
+        <Route
+          path="/"
+          element={
+            <Suspense fallback={<p className="text-slate-500">Loading dashboard…</p>}>
+              <DashboardPage />
+            </Suspense>
+          }
+        />
+        <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/:projectId" element={<BoardPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

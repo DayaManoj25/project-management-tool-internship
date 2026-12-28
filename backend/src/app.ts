@@ -7,6 +7,7 @@ import { prisma } from './db/prisma';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createDashboardRouter } from './modules/dashboard/dashboard.routes';
 import { createProjectsRouter } from './modules/projects/projects.routes';
 import { createTasksRouter } from './modules/tasks/tasks.routes';
 import { createUsersRouter } from './modules/users/users.routes';
@@ -79,6 +80,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/workspaces', createWorkspacesRouter());
   app.use('/api/v1/projects', createProjectsRouter());
   app.use('/api/v1/tasks', createTasksRouter());
+  app.use('/api/v1/dashboard', createDashboardRouter());
 
   // Must come AFTER all routes: unmatched URLs -> 404, thrown errors -> JSON
   app.use(notFoundHandler);

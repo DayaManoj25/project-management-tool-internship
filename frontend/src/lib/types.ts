@@ -71,3 +71,19 @@ export interface Task {
   labels: Label[]
   _count: { subtasks: number; comments: number }
 }
+
+// GET /dashboard (active projects you belong to; board cards only, no subtasks)
+export interface Dashboard {
+  tasksByStatus: Record<TaskStatus, number>
+  totals: { open: number; done: number; overdue: number; myOpen: number }
+  projects: { id: number; name: string; total: number; done: number; percentDone: number }[]
+  overdueTasks: {
+    id: number
+    title: string
+    status: TaskStatus
+    priority: TaskPriority
+    dueDate: string
+    project: { id: number; name: string }
+    assignee: UserSummary | null
+  }[]
+}

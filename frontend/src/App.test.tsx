@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { setAccessToken } from './lib/api'
-import type { ProjectDetail, ProjectListItem, Task, User } from './lib/types'
+import type { Dashboard, ProjectDetail, ProjectListItem, Task, User } from './lib/types'
 import { fakeBackend, json } from './test/fake-backend'
 
 // COMPONENT/FLOW tests: render the real app (router, auth, data cache) against
@@ -62,23 +62,49 @@ const projectRoutes = {
   'GET /projects?pageSize=100': () => json(200, { projects: [website], page: 1, pageSize: 100, total: 1 }),
 }
 
+const dashboard: Dashboard = {
+  tasksByStatus: { TODO: 7, IN_PROGRESS: 1, IN_REVIEW: 3, DONE: 3 },
+  totals: { open: 11, done: 3, overdue: 12, myOpen: 4 },
+  projects: [{ id: 1, name: 'Website Redesign', total: 14, done: 3, percentDone: 21 }],
+  overdueTasks: [
+    {
+      id: 7,
+      title: 'Fix navbar overflow',
+      status: 'TODO',
+      priority: 'URGENT',
+      dueDate: '2026-12-12T00:00:00.000Z',
+      project: { id: 1, name: 'Website Redesign' },
+      assignee: { id: 4, name: 'Leo Martins', avatarUrl: null },
+    },
+  ],
+}
+const dashboardRoutes = { 'GET /dashboard': () => json(200, dashboard) }
+
+// The dashboard is lazy-loaded (code splitting). Its first import compiles the
+// chart library, which can take longer than findBy's 1 s default, so load it
+// once up front: the tests then don't depend on that timing.
+beforeAll(async () => {
+  await import('./pages/DashboardPage')
+})
+
 beforeEach(() => setAccessToken(null))
 
 describe('login', () => {
-  it('sends logged-out visitors to the login page, then shows their projects after login', async () => {
+  it('sends logged-out visitors to the login page, then back to the page they wanted', async () => {
     const user = userEvent.setup()
     fakeBackend({
       'POST /auth/refresh': () => json(401, {}), // no session cookie
       'POST /auth/login': () => json(200, { user: leo, accessToken: 'token' }),
       ...projectRoutes,
     })
-    renderApp('/')
+    renderApp('/projects')
 
     await user.type(await screen.findByLabelText('Email'), 'leo@teamflow.example')
     await user.type(screen.getByLabelText('Password'), 'Password123!')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByText('Website Redesign')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Your projects' })).toBeInTheDocument()
+    expect(screen.getByText('Website Redesign')).toBeInTheDocument()
     expect(screen.getByText('Leo Martins')).toBeInTheDocument() // top bar
   })
 
@@ -101,11 +127,11 @@ describe('login', () => {
     const backend = fakeBackend({
       'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
       'GET /auth/me': () => json(200, { user: leo }),
-      ...projectRoutes,
+      ...dashboardRoutes,
     })
     renderApp('/')
 
-    expect(await screen.findByText('Website Redesign')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
     expect(backend.count('POST', '/auth/refresh')).toBe(1)
   })
@@ -118,7 +144,7 @@ describe('login', () => {
       'POST /auth/logout': () => json(204, null),
       ...projectRoutes,
     })
-    renderApp('/')
+    renderApp('/projects')
 
     await user.click(await screen.findByRole('button', { name: 'Log out' }))
     expect(await screen.findByLabelText('Password')).toBeInTheDocument()
@@ -190,5 +216,42 @@ describe('board', () => {
     })
     renderApp('/projects/9')
     expect(await screen.findByText('This project was not found')).toBeInTheDocument()
+  })
+})
+
+describe('dashboard', () => {
+  const routes = {
+    'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+    'GET /auth/me': () => json(200, { user: leo }),
+    ...dashboardRoutes,
+  }
+
+  it('shows the totals, progress per project and the overdue list', async () => {
+    fakeBackend(routes)
+    renderApp('/')
+
+    const totals = await screen.findByRole('region', { name: 'Totals' })
+    expect(within(totals).getByText('Open tasks').parentElement).toHaveTextContent('11')
+    expect(within(totals).getByText('Overdue').parentElement).toHaveTextContent('12')
+    expect(within(totals).getByText('Assigned to you').parentElement).toHaveTextContent('4')
+
+    expect(screen.getByRole('meter', { name: 'Website Redesign progress' })).toHaveAttribute('aria-valuenow', '21')
+    expect(screen.getByText('3/14 done · 21%')).toBeInTheDocument()
+
+    const overdue = screen.getByRole('region', { name: 'Overdue tasks' })
+    expect(within(overdue).getByText('Fix navbar overflow')).toBeInTheDocument()
+    expect(within(overdue).getByText('Showing the 1 most overdue of 12.')).toBeInTheDocument()
+  })
+
+  it('offers the status chart as a table with the exact numbers', async () => {
+    const user = userEvent.setup()
+    fakeBackend(routes)
+    renderApp('/')
+
+    await user.click(await screen.findByText('View as table'))
+    const rows = within(screen.getByRole('table')).getAllByRole('row').map((r) => r.textContent)
+    expect(rows).toEqual(['StatusTasks', 'To do7', 'In progress1', 'In review3', 'Done3'])
+    // the chart also describes itself for screen readers
+    expect(screen.getByRole('img', { name: 'To do: 7, In progress: 1, In review: 3, Done: 3' })).toBeInTheDocument()
   })
 })

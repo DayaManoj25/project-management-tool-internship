@@ -37,7 +37,7 @@ export function BoardPage() {
 
   return (
     <div>
-      <Link to="/" className="text-sm text-indigo-700 hover:underline">
+      <Link to="/projects" className="text-sm text-indigo-700 hover:underline">
         ← All projects
       </Link>
       <div className="mt-2 mb-4 flex flex-wrap items-center justify-between gap-3">

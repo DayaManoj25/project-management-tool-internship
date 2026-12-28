@@ -120,7 +120,10 @@ export function KanbanBoard({ projectId, tasks, readOnly }: Props) {
           setMoveError(`Could not move the card: ${err.message}`)
         },
         // success or not: fetch the real positions from the server
-        onSettled: () => void queryClient.invalidateQueries({ queryKey: tasksKey }),
+        onSettled: () => {
+          void queryClient.invalidateQueries({ queryKey: tasksKey })
+          void queryClient.invalidateQueries({ queryKey: ['dashboard'] }) // its counts changed too
+        },
       },
     )
   }

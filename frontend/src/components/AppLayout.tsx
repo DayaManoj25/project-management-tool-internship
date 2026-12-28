@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/auth-context'
 import { Avatar } from './Avatar'
 
@@ -11,9 +11,27 @@ export function AppLayout() {
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <Link to="/" className="text-lg font-bold text-indigo-700">
-            TeamFlow
-          </Link>
+          <nav className="flex items-center gap-6">
+            <Link to="/" className="text-lg font-bold text-indigo-700">
+              TeamFlow
+            </Link>
+            {/* NavLink knows whether its page is the current one (isActive) */}
+            {[
+              { to: '/', label: 'Dashboard' },
+              { to: '/projects', label: 'Projects' },
+            ].map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) =>
+                  `text-sm ${isActive ? 'font-semibold text-slate-900' : 'text-slate-500 hover:text-slate-800'}`
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
           {user && (
             <div className="flex items-center gap-3">
               <Avatar user={user} />

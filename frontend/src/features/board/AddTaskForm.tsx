@@ -15,6 +15,7 @@ export function AddTaskForm({ projectId, status }: { projectId: number; status: 
       setTitle('')
       // Mark the board's data as outdated -> TanStack Query refetches it
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 

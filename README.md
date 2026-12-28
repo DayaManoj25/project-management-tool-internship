@@ -1,5 +1,7 @@
 # TeamFlow
 
+[![CI](https://github.com/DayaManoj25/project-management-tool-internship/actions/workflows/ci.yml/badge.svg)](https://github.com/DayaManoj25/project-management-tool-internship/actions/workflows/ci.yml)
+
 A containerized project and team management platform: projects, kanban tasks, team boards, and leave management.
 
 > 🚧 Work in progress. Built step by step. See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full plan.
@@ -18,7 +20,9 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 9b: Tasks, subtasks and comments API
 - [x] Step 10: Task ordering (drag and drop)
 - [x] Step 11: Frontend: login, projects list and kanban board with drag and drop
-- [ ] Step 12: Dashboard and CI pipeline
+- [x] Step 12: Dashboard (Recharts) and CI pipeline (GitHub Actions)
+
+**Phase 1 complete.** Next: Phase 2 (teams, Team Board, leave management).
 
 ## Quick start
 
@@ -139,6 +143,7 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/projects/:id/labels` | Bearer, member | Labels of the project's workspace |
 | GET | `/tasks/:id` | Bearer, member | Full task with reporter, parent and subtasks |
 | PATCH | `/tasks/:id` | Bearer, member | Edit; `null` clears assignee/description/due date; `labelIds` replaces labels; a new status moves it to the bottom of that column |
+| GET | `/dashboard` | Bearer | Home page numbers for your active projects: tasks by status, totals (open, done, overdue, assigned to you), progress per project, the 10 most overdue tasks |
 | PATCH | `/tasks/:id/position` | Bearer, member | Drag and drop: `{ "status"?: "DONE", "afterTaskId": 12 }` puts the card right after card 12 (`null` = top) |
 | DELETE | `/tasks/:id` | Bearer, reporter / OWNER / admin | Delete (with subtasks and comments) |
 | GET, POST | `/tasks/:id/comments` | Bearer, member | List (oldest first) / add a comment |
@@ -198,7 +203,8 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 | Page | What it does |
 |---|---|
 | `/login` | Log in; afterwards returns you to the page you originally asked for |
-| `/` | Your projects (archived ones are marked) |
+| `/` | Dashboard: totals, tasks-by-status chart (with a table view), progress per project, overdue tasks |
+| `/projects` | Your projects (archived ones are marked) |
 | `/projects/:id` | Kanban board: 4 columns, drag cards within and between columns (mouse or keyboard), add tasks; archived projects are read-only |
 
 - **Tokens:** the access token lives only in memory (not `localStorage`, which any injected script could read). On page load, the httpOnly refresh cookie gets a new one, so a reload keeps you logged in.
@@ -207,6 +213,18 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 - **Drag and drop is optimistic:** the card stays where you dropped it immediately. The app then sends `PATCH /tasks/:id/position { status, afterTaskId }` and refetches the real order. If the server refuses, it rolls back and shows the error.
 - The UI hides actions the user can't perform, but **the backend enforces every permission**. Hiding a button is not security.
 - **Tests:** pure board logic, the API client's refresh logic, and full flows (login, session restore, logout, board, add task, 404) rendered against a fake backend. Drag and drop was also checked in a real browser, since jsdom has no layout.
+
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and on every pull request:
+
+| Job | What it checks |
+|---|---|
+| **Backend** | `npm ci`, Prisma client generation, typecheck, all API tests with coverage against a real Postgres 16 service container |
+| **Frontend** | `npm ci`, lint (oxlint), Vitest tests, production build (includes `tsc -b`) |
+| **Docker** | Builds the production images, starts the whole stack with Compose, waits for the API through Nginx, then smoke-tests it: the SPA is served, deep links work, a demo user can log in and load the dashboard |
+
+The Docker job only runs when the other two pass. Superseded runs are cancelled, and the workflow token is read-only.
 
 ### Security middleware
 
@@ -254,5 +272,5 @@ teamflow/
   backend/     Express + TypeScript REST API
   frontend/    React + TypeScript (Vite) app: src/lib (API client), src/auth, src/pages, src/features/board
   nginx/       Nginx reverse proxy config
-  .github/     CI pipeline (coming soon)
+  .github/     CI pipeline (GitHub Actions)
 ```
