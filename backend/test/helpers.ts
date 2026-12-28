@@ -8,7 +8,7 @@ import type { ProjectRole, Role } from '../src/generated/prisma/client';
 export async function resetDatabase() {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE refresh_tokens, comments, task_labels, labels, tasks,
-                   project_members, projects, workspaces, users
+                   project_members, projects, workspaces, team_members, teams, users
     RESTART IDENTITY CASCADE
   `);
 }

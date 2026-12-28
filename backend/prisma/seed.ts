@@ -78,7 +78,7 @@ async function resetDatabase() {
   // built-in "truncate everything" command.
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE refresh_tokens, comments, task_labels, labels, tasks,
-                   project_members, projects, workspaces, users
+                   project_members, projects, workspaces, team_members, teams, users
     RESTART IDENTITY CASCADE
   `);
   console.log('Database wiped.');
@@ -216,8 +216,41 @@ async function main() {
     }
   }
 
+  // --- Teams & reporting lines (Phase 2) -----------------------------------
+  // member -> team lead -> manager -> head of operations (a tree, see org chart)
+  const [ava] = users;
+  const [leo, priya, sam, hana, diego, zara] = engineeringTeam;
+  const [noah, ines, ravi] = marketingTeam;
+
+  // A team with its lead, then the other members; `reportsTo` is a user id
+  async function createTeam(name: string, lead: { id: number }, leadDesignation: string, leadReportsTo: number | null,
+    members: { user: { id: number }; designation: string; reportsTo: number }[]) {
+    const team = await prisma.team.create({
+      data: { name, leadId: lead.id, members: { create: { userId: lead.id, designation: leadDesignation, reportsToUserId: leadReportsTo } } },
+    });
+    for (const m of members) {
+      await prisma.teamMember.create({ data: { teamId: team.id, userId: m.user.id, designation: m.designation, reportsToUserId: m.reportsTo } });
+    }
+  }
+
+  await createTeam('Leadership', ava!, 'Head of Operations', null, [
+    { user: maya!, designation: 'Engineering Manager', reportsTo: ava!.id },
+    { user: omar!, designation: 'Marketing Manager', reportsTo: ava!.id },
+  ]);
+  await createTeam('Engineering', hana!, 'Engineering Team Lead', maya!.id, [
+    { user: leo!, designation: 'Frontend Engineer', reportsTo: hana!.id },
+    { user: priya!, designation: 'Backend Engineer', reportsTo: hana!.id },
+    { user: sam!, designation: 'Full-stack Engineer', reportsTo: hana!.id },
+    { user: diego!, designation: 'QA Engineer', reportsTo: hana!.id },
+    { user: zara!, designation: 'UX Designer', reportsTo: hana!.id },
+  ]);
+  await createTeam('Marketing', noah!, 'Marketing Team Lead', omar!.id, [
+    { user: ines!, designation: 'Content Strategist', reportsTo: noah!.id },
+    { user: ravi!, designation: 'Growth Marketer', reportsTo: noah!.id },
+  ]);
+
   console.log(
-    `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks.`,
+    `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks, 3 teams.`,
   );
   console.log(`Demo login: admin@teamflow.example / ${DEMO_PASSWORD}`);
 }

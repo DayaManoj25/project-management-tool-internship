@@ -22,7 +22,12 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 11: Frontend: login, projects list and kanban board with drag and drop
 - [x] Step 12: Dashboard (Recharts) and CI pipeline (GitHub Actions)
 
-**Phase 1 complete.** Next: Phase 2 (teams, Team Board, leave management).
+**Phase 1 complete.** Phase 2 (Team Board and leave management):
+
+- [x] Step 13: Teams, reporting lines and org chart API
+- [ ] Step 14: Team Board and org chart pages
+- [ ] Step 15: Leave management API
+- [ ] Step 16: Leave pages, "assignee on leave" warning, who is out this week
 
 ## Quick start
 
@@ -143,6 +148,13 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/projects/:id/labels` | Bearer, member | Labels of the project's workspace |
 | GET | `/tasks/:id` | Bearer, member | Full task with reporter, parent and subtasks |
 | PATCH | `/tasks/:id` | Bearer, member | Edit; `null` clears assignee/description/due date; `labelIds` replaces labels; a new status moves it to the bottom of that column |
+| GET | `/teams` | Bearer | Teams with their lead and member count |
+| POST | `/teams` | Bearer, **ADMIN** | Create a team `{ name, leadId, leadDesignation? }`; the lead joins it |
+| GET | `/teams/:id` | Bearer | Team with members, designations and who each reports to |
+| PATCH / DELETE | `/teams/:id` | Bearer, **ADMIN** | Rename / change lead (must be a member) / delete |
+| POST | `/teams/:id/members` | Bearer, **ADMIN** | Add `{ userId, designation, reportsToUserId? }` (one team per person) |
+| PATCH / DELETE | `/teams/:id/members/:userId` | Bearer, **ADMIN** | Change designation or manager (no loops) / remove (not the lead) |
+| GET | `/org-chart` | Bearer | The whole reporting tree (recursive CTE) |
 | GET | `/dashboard` | Bearer | Home page numbers for your active projects: tasks by status, totals (open, done, overdue, assigned to you), progress per project, the 10 most overdue tasks |
 | PATCH | `/tasks/:id/position` | Bearer, member | Drag and drop: `{ "status"?: "DONE", "afterTaskId": 12 }` puts the card right after card 12 (`null` = top) |
 | DELETE | `/tasks/:id` | Bearer, reporter / OWNER / admin | Delete (with subtasks and comments) |
@@ -186,6 +198,14 @@ Two layers:
 - **Short transactions:** writes check permissions and rules and make the change inside a serializable transaction, then read the full response *after* committing, so transactions stay small (fewer conflicts and retries).
 - **Lists only contain what you may see:** the membership filter is part of the SQL query (`WHERE EXISTS member = me`), not applied afterwards in JavaScript.
 - **Role changes:** admin only, never your own role. The change runs in a **serializable transaction with retry**, so two admins demoting each other at the same moment can never leave the system with zero admins (a "write skew" race; covered by a test that fires real concurrent transactions).
+
+### Teams and reporting lines
+
+- `team_members.user_id` is the primary key, so **one team per person**. That gives exactly one "reports to" each, and the org chart is a tree.
+- `reports_to_user_id` is a **self-referencing foreign key** to another team member (it can be in another team: team leads report to managers in "Leadership"). If a manager leaves, their reports move to the top (`ON DELETE SET NULL`).
+- The **org chart** is one `WITH RECURSIVE` query: it starts from people who report to nobody and walks down one level per round. The flat rows are then turned into a tree.
+- **No reporting loops:** a database `CHECK` constraint forbids reporting to yourself. Longer loops (A → B → A) are refused by checking everyone below a person (another recursive query), inside a serializable transaction, so two admins can't create a loop at the same moment.
+- Reading teams is open to everyone (company directory). Changing them is **admin only**.
 
 ### Task ordering (drag and drop)
 

@@ -86,6 +86,8 @@ model User {
   reportedTasks   Task[]          @relation("TaskReporter")
   comments        Comment[]
   refreshTokens   RefreshToken[]
+  ledTeams        Team[]          @relation("TeamLead")
+  teamMembership  TeamMember? // at most ONE team per person (see TeamMember)
 
   @@map("users")
 }
@@ -265,4 +267,46 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// TEAMS & REPORTING LINES (Phase 2)
+// ---------------------------------------------------------------------------
+
+model Team {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  leadId    Int      @map("lead_id") // the team lead is always also a member of the team
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Restrict: a user who leads a team can't be deleted (pick a new lead first)
+  lead    User         @relation("TeamLead", fields: [leadId], references: [id], onDelete: Restrict)
+  members TeamMember[]
+
+  @@index([leadId])
+  @@map("teams")
+}
+
+model TeamMember {
+  // userId is the PRIMARY KEY, not (teamId, userId): a person is in at most one
+  // team, so they have exactly one "reports to" and the org chart is a tree.
+  userId          Int      @id @map("user_id")
+  teamId          Int      @map("team_id")
+  designation     String // job title shown on the Team Board, e.g. "Frontend Engineer"
+  reportsToUserId Int?     @map("reports_to_user_id") // null = top of the org chart
+  joinedAt        DateTime @default(now()) @map("joined_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  // SELF-REFERENCING foreign key: a team member reports to ANOTHER team member
+  // (maybe in another team: a team lead reports to a manager in "Leadership").
+  // SetNull: if the manager leaves, their reports move to the top instead of
+  // being deleted. The hierarchy is read with a recursive CTE (org-chart.service.ts).
+  reportsTo TeamMember?  @relation("ReportsTo", fields: [reportsToUserId], references: [userId], onDelete: SetNull)
+  reports   TeamMember[] @relation("ReportsTo")
+
+  @@index([teamId])
+  @@index([reportsToUserId])
+  @@map("team_members")
 }

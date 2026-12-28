@@ -10,6 +10,7 @@ import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes';
 import { createProjectsRouter } from './modules/projects/projects.routes';
 import { createTasksRouter } from './modules/tasks/tasks.routes';
+import { createOrgChartRouter, createTeamsRouter } from './modules/teams/teams.routes';
 import { createUsersRouter } from './modules/users/users.routes';
 import { createWorkspacesRouter } from './modules/workspaces/workspaces.routes';
 
@@ -81,6 +82,8 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/projects', createProjectsRouter());
   app.use('/api/v1/tasks', createTasksRouter());
   app.use('/api/v1/dashboard', createDashboardRouter());
+  app.use('/api/v1/teams', createTeamsRouter());
+  app.use('/api/v1/org-chart', createOrgChartRouter());
 
   // Must come AFTER all routes: unmatched URLs -> 404, thrown errors -> JSON
   app.use(notFoundHandler);
