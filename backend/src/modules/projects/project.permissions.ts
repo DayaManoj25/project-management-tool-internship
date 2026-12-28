@@ -1,6 +1,6 @@
 import { prisma } from '../../db/prisma';
-import type { ProjectRole } from '../../generated/prisma/client';
-import { forbidden, notFound } from '../../lib/errors';
+import type { Prisma, ProjectRole, ProjectStatus } from '../../generated/prisma/client';
+import { AppError, forbidden, notFound } from '../../lib/errors';
 import type { AuthUser } from '../../middleware/authenticate';
 
 // PROJECT-LEVEL permissions: what a user may do INSIDE one project.
@@ -41,13 +41,20 @@ export function canPerform(user: AuthUser, projectRole: ProjectRole | null, acti
   return PROJECT_ROLE_PERMISSIONS[projectRole].has(action);
 }
 
-// Used by project/task routes (Step 9): loads the user's membership and
-// throws if the action is not allowed.
+// Loads the user's membership and throws if the action is not allowed.
 //  - can't even VIEW the project -> 404 Not Found, exactly like a project that
 //    doesn't exist, so outsiders can't discover which project IDs exist
 //  - can view but not do THIS   -> 403 Forbidden
-export async function assertProjectPermission(user: AuthUser, projectId: number, action: ProjectAction) {
-  const project = await prisma.project.findUnique({
+// `db` is the normal client by default; WRITES pass their transaction (`tx`)
+// so the permission check and the change happen atomically (see
+// project-members.service.ts for why that matters).
+export async function assertProjectPermission(
+  user: AuthUser,
+  projectId: number,
+  action: ProjectAction,
+  db: Prisma.TransactionClient = prisma,
+) {
+  const project = await db.project.findUnique({
     where: { id: projectId },
     select: {
       id: true,
@@ -66,4 +73,14 @@ export async function assertProjectPermission(user: AuthUser, projectId: number,
   }
 
   return { projectId: project.id, status: project.status, projectRole };
+}
+
+// ARCHIVED projects are READ-ONLY: their data stays visible, but nothing in
+// them can change (settings, members, and in Step 9b tasks) until an owner
+// un-archives the project. 409 Conflict = "valid request, but it conflicts
+// with the current state of the resource".
+export function assertProjectWritable(status: ProjectStatus) {
+  if (status === 'ARCHIVED') {
+    throw new AppError(409, 'PROJECT_ARCHIVED', 'This project is archived; un-archive it to make changes');
+  }
 }

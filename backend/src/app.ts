@@ -7,7 +7,9 @@ import { prisma } from './db/prisma';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createProjectsRouter } from './modules/projects/projects.routes';
 import { createUsersRouter } from './modules/users/users.routes';
+import { createWorkspacesRouter } from './modules/workspaces/workspaces.routes';
 
 export interface AppOptions {
   // Tests pass a high limit so many logins in a row don't hit the rate limiter
@@ -73,6 +75,8 @@ export function createApp(options: AppOptions = {}) {
     createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
   );
   app.use('/api/v1/users', createUsersRouter());
+  app.use('/api/v1/workspaces', createWorkspacesRouter());
+  app.use('/api/v1/projects', createProjectsRouter());
 
   // Must come AFTER all routes: unmatched URLs -> 404, thrown errors -> JSON
   app.use(notFoundHandler);

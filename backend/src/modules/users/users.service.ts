@@ -2,6 +2,7 @@ import { prisma } from '../../db/prisma';
 import { serializableTransaction } from '../../db/transaction';
 import { Prisma, type Role } from '../../generated/prisma/client';
 import { AppError, forbidden, notFound } from '../../lib/errors';
+import { pageToSkipTake } from '../../lib/schemas';
 import type { AuthUser } from '../../middleware/authenticate';
 import { publicUserFields } from './user.fields';
 import type { ListUsersQuery } from './users.schemas';
@@ -31,8 +32,7 @@ export async function listUsers({ search, role, page, pageSize }: ListUsersQuery
       where,
       select: publicUserFields,
       orderBy: [{ name: 'asc' }, { id: 'asc' }], // id breaks ties -> stable pages
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      ...pageToSkipTake(page, pageSize),
     }),
     prisma.user.count({ where }),
     ],
