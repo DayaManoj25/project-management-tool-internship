@@ -1,4 +1,5 @@
 import { serializableTransaction } from '../../db/transaction';
+import { logActivity } from '../activity/activity.service';
 import type { Prisma, ProjectRole } from '../../generated/prisma/client';
 import { AppError, notFound } from '../../lib/errors';
 import type { AuthUser } from '../../middleware/authenticate';
@@ -59,7 +60,16 @@ export function addMember(actor: AuthUser, projectId: number, { userId, projectR
       throw new AppError(409, 'ALREADY_MEMBER', 'This user is already a member of the project');
     }
 
-    return tx.projectMember.create({ data: { projectId, userId, projectRole }, select: projectMemberFields });
+    const member = await tx.projectMember.create({ data: { projectId, userId, projectRole }, select: projectMemberFields });
+    await logActivity(tx, {
+      actorId: actor.id,
+      action: 'member.added',
+      entityType: 'member',
+      entityId: userId,
+      projectId,
+      metadata: { user: { id: userId, name: member.user.name }, role: projectRole },
+    });
+    return member;
   });
 }
 
@@ -74,11 +84,22 @@ export function updateMemberRole(actor: AuthUser, projectId: number, userId: num
       throw lastOwner();
     }
 
-    return tx.projectMember.update({
+    const updated = await tx.projectMember.update({
       where: { projectId_userId: { projectId, userId } },
       data: { projectRole },
       select: projectMemberFields,
     });
+    if (membership.projectRole !== projectRole) {
+      await logActivity(tx, {
+        actorId: actor.id,
+        action: 'member.role_changed',
+        entityType: 'member',
+        entityId: userId,
+        projectId,
+        metadata: { user: { id: userId, name: updated.user.name }, from: membership.projectRole, to: projectRole },
+      });
+    }
+    return updated;
   });
 }
 
@@ -99,7 +120,16 @@ export function removeMember(actor: AuthUser, projectId: number, userId: number)
       throw lastOwner();
     }
 
+    const { name } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
     await tx.projectMember.delete({ where: { projectId_userId: { projectId, userId } } });
+    await logActivity(tx, {
+      actorId: actor.id,
+      action: 'member.removed',
+      entityType: 'member',
+      entityId: userId,
+      projectId,
+      metadata: { user: { id: userId, name }, left: isLeaving },
+    });
     // Their tasks in this project become unassigned: a task must never be
     // assigned to someone who can no longer even see it.
     await tx.task.updateMany({ where: { projectId, assigneeId: userId }, data: { assigneeId: null } });

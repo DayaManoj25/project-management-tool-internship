@@ -3,6 +3,7 @@ import { serializableTransaction } from '../../db/transaction';
 import { Prisma } from '../../generated/prisma/client';
 import { pageToSkipTake } from '../../lib/schemas';
 import type { AuthUser } from '../../middleware/authenticate';
+import { logActivity } from '../activity/activity.service';
 import { assertCanManageWorkspace } from '../workspaces/workspaces.service';
 import { projectDetailFields } from './project.fields';
 import { assertProjectPermission, assertProjectWritable } from './project.permissions';
@@ -70,16 +71,20 @@ export async function getProject(user: AuthUser, id: number) {
 export async function createProject(user: AuthUser, { workspaceId, name, description }: CreateProjectInput) {
   await assertCanManageWorkspace(user, workspaceId);
   // NESTED CREATE: the project row and the creator's membership row are
-  // inserted in ONE database transaction, so there is never a project
-  // without an owner, even for a moment.
-  const project = await prisma.project.create({
-    data: {
-      workspaceId,
-      name,
-      description: description ?? null,
-      members: { create: { userId: user.id, projectRole: 'OWNER' } },
-    },
-    select: projectDetailFields,
+  // inserted together (no project without an owner, even for a moment),
+  // and the history entry in the same transaction.
+  const project = await prisma.$transaction(async (tx) => {
+    const created = await tx.project.create({
+      data: {
+        workspaceId,
+        name,
+        description: description ?? null,
+        members: { create: { userId: user.id, projectRole: 'OWNER' } },
+      },
+      select: projectDetailFields,
+    });
+    await logActivity(tx, { actorId: user.id, action: 'project.created', entityType: 'project', entityId: created.id, projectId: created.id, metadata: { name } });
+    return created;
   });
   return withMyRole(user, project);
 }
@@ -94,7 +99,18 @@ export async function updateProject(user: AuthUser, id: number, data: UpdateProj
     // An archived project is read-only; the only allowed change is to
     // un-archive it (which may come with other edits in the same request).
     if (data.status !== 'ACTIVE') assertProjectWritable(status);
-    return tx.project.update({ where: { id }, data, select: projectDetailFields });
+    const before = await tx.project.findUniqueOrThrow({ where: { id }, select: { name: true, description: true } });
+    const updated = await tx.project.update({ where: { id }, data, select: projectDetailFields });
+
+    // History: archive/un-archive as their own entries, other edits as "updated"
+    const log = (action: 'project.updated' | 'project.archived' | 'project.unarchived', metadata: Prisma.InputJsonObject) =>
+      logActivity(tx, { actorId: user.id, action, entityType: 'project', entityId: id, projectId: id, metadata });
+    if (data.status && data.status !== status) await log(data.status === 'ARCHIVED' ? 'project.archived' : 'project.unarchived', { name: updated.name });
+    const changes: Record<string, Prisma.InputJsonValue> = {};
+    if (data.name !== undefined && data.name !== before.name) changes.name = { from: before.name, to: data.name };
+    if (data.description !== undefined && (data.description ?? null) !== before.description) changes.description = { changed: true };
+    if (Object.keys(changes).length > 0) await log('project.updated', { name: updated.name, changes });
+    return updated;
   });
   return withMyRole(user, project);
 }

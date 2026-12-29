@@ -1,5 +1,6 @@
 import { prisma } from '../../db/prisma';
 import { serializableTransaction } from '../../db/transaction';
+import { publish } from '../../events/bus';
 import { Prisma } from '../../generated/prisma/client';
 import { AppError, forbidden, notFound } from '../../lib/errors';
 import { pageToSkipTake } from '../../lib/schemas';
@@ -128,7 +129,14 @@ export async function applyForLeave(actor: AuthUser, { leaveTypeId, startDate, e
       select: { id: true },
     });
   });
-  return prisma.leaveRequest.findUniqueOrThrow({ where: { id }, select: requestFields });
+  const created = await prisma.leaveRequest.findUniqueOrThrow({ where: { id }, select: requestFields });
+  // After commit: e.g. notify the manager who has to decide
+  await publish('leave.requested', {
+    actorId: actor.id,
+    managerId: await managerIdOf(prisma, actor.id),
+    request: { id, leaveType: created.leaveType.name, startDate: start, endDate: end, days },
+  });
+  return created;
 }
 
 export async function listLeaveRequests(actor: AuthUser, { view, status, page, pageSize }: ListLeaveQuery) {
@@ -193,7 +201,13 @@ export async function decideLeave(actor: AuthUser, id: number, decision: 'APPROV
       data: { status: decision, decidedById: actor.id, decidedAt: new Date(), decisionNote: note },
     });
   });
-  return getLeaveRequest(actor, id);
+  const decided = await getLeaveRequest(actor, id);
+  await publish('leave.decided', {
+    actorId: actor.id,
+    userId: decided.user.id,
+    request: { id, leaveType: decided.leaveType.name, startDate: decided.startDate, endDate: decided.endDate, status: decision, note },
+  });
+  return decided;
 }
 
 export async function cancelLeave(actor: AuthUser, id: number) {

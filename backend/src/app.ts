@@ -7,6 +7,7 @@ import { prisma } from './db/prisma';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createActivityRouter } from './modules/activity/activity.routes';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes';
 import { createLeaveRouter } from './modules/leave/leave.routes';
 import { createProjectsRouter } from './modules/projects/projects.routes';
@@ -78,6 +79,8 @@ export function createApp(options: AppOptions = {}) {
     '/api/v1/auth',
     createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
   );
+  // Activity feeds: /activity, /projects/:id/activity, /tasks/:id/activity
+  app.use('/api/v1', createActivityRouter());
   app.use('/api/v1/users', createUsersRouter());
   app.use('/api/v1/workspaces', createWorkspacesRouter());
   app.use('/api/v1/projects', createProjectsRouter());

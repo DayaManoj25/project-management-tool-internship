@@ -5,6 +5,8 @@ import { startOfTodayUtc } from '../../lib/dates';
 import { AppError, notFound } from '../../lib/errors';
 import type { AuthUser } from '../../middleware/authenticate';
 import { assertProjectPermission, assertProjectWritable } from '../projects/project.permissions';
+import { publish } from '../../events/bus';
+import { logActivity } from '../activity/activity.service';
 import { approvedLeaveBetween } from '../leave/leave.service';
 import { endOfColumn, findNeighbours, positionBetween, rebalanceColumn } from './task-ordering';
 import { labelFields, taskDetailFields, taskListFields, toTaskDto } from './task.fields';
@@ -116,13 +118,63 @@ export async function createTask(user: AuthUser, projectId: number, input: Creat
       },
       select: { id: true },
     });
+    await logActivity(tx, {
+      actorId: user.id,
+      action: 'task.created',
+      entityType: 'task',
+      entityId: task.id,
+      projectId,
+      taskId: task.id,
+      metadata: { title: input.title, status: input.status, ...(parentTaskId && { parentTaskId }) },
+    });
     return task;
   });
-  return loadTaskDetail(id);
+  const created = await loadTaskDetail(id);
+  // After commit: tell subscribers (notifications, live updates) about the assignment
+  if (created.assignee) {
+    await publish('task.assigned', { actorId: user.id, assigneeId: created.assignee.id, task: { id, title: created.title, projectId } });
+  }
+  return created;
+}
+
+// Field-by-field "from -> to" for the activity log. Names are copied in
+// (snapshot) so the entry stays readable after renames or deletions; long
+// text (description) is only marked as changed.
+async function describeChanges(tx: Tx, id: number, input: UpdateTaskInput) {
+  const before = await tx.task.findUniqueOrThrow({
+    where: { id },
+    select: {
+      title: true,
+      description: true,
+      priority: true,
+      status: true,
+      dueDate: true,
+      assignee: { select: { id: true, name: true } },
+      labels: { select: { label: { select: { name: true } } } },
+    },
+  });
+  const changes: Record<string, Prisma.InputJsonValue | null> = {};
+  const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+
+  if (input.title !== undefined && input.title !== before.title) changes.title = { from: before.title, to: input.title };
+  if (input.description !== undefined && (input.description ?? null) !== before.description) changes.description = { changed: true };
+  if (input.priority !== undefined && input.priority !== before.priority) changes.priority = { from: before.priority, to: input.priority };
+  if (input.status !== undefined && input.status !== before.status) changes.status = { from: before.status, to: input.status };
+  if (input.dueDate !== undefined && day(input.dueDate) !== day(before.dueDate)) changes.dueDate = { from: day(before.dueDate), to: day(input.dueDate) };
+  if (input.assigneeId !== undefined && (input.assigneeId ?? null) !== (before.assignee?.id ?? null)) {
+    const to = input.assigneeId ? await tx.user.findUnique({ where: { id: input.assigneeId }, select: { id: true, name: true } }) : null;
+    changes.assignee = { from: before.assignee, to };
+  }
+  if (input.labelIds !== undefined) {
+    const from = before.labels.map((l) => l.label.name).sort();
+    const to = (await tx.label.findMany({ where: { id: { in: input.labelIds } }, select: { name: true } })).map((l) => l.name).sort();
+    if (from.join() !== to.join()) changes.labels = { from, to };
+  }
+  return { title: input.title ?? before.title, changes };
 }
 
 export async function updateTask(user: AuthUser, id: number, input: UpdateTaskInput) {
-  await serializableTransaction(async (tx) => {
+  const { projectId, assigneeChanged } = await serializableTransaction(async (tx) => {
     const { task, projectStatus, workspaceId } = await assertTaskPermission(user, id, 'write', tx);
     assertProjectWritable(projectStatus);
 
@@ -141,9 +193,26 @@ export async function updateTask(user: AuthUser, id: number, input: UpdateTaskIn
       data.labels = { deleteMany: {}, create: labelIds.map((labelId) => ({ labelId })) };
     }
 
+    const { title, changes } = await describeChanges(tx, id, input);
     await tx.task.update({ where: { id }, data, select: { id: true } });
+    if (Object.keys(changes).length > 0) {
+      await logActivity(tx, {
+        actorId: user.id,
+        action: 'task.updated',
+        entityType: 'task',
+        entityId: id,
+        projectId: task.projectId,
+        taskId: id,
+        metadata: { title, changes },
+      });
+    }
+    return { projectId: task.projectId, assigneeChanged: 'assignee' in changes };
   });
-  return loadTaskDetail(id);
+  const updated = await loadTaskDetail(id);
+  if (assigneeChanged && updated.assignee) {
+    await publish('task.assigned', { actorId: user.id, assigneeId: updated.assignee.id, task: { id, title: updated.title, projectId } });
+  }
+  return updated;
 }
 
 // DRAG AND DROP: put the task right after `afterTaskId` (null = top) in the
@@ -190,6 +259,19 @@ export async function moveTask(user: AuthUser, id: number, { status, afterTaskId
     }
 
     await tx.task.update({ where: { id }, data: { status: column.status, position } });
+    // History records column changes; pure reordering inside a column is not news
+    if (column.status !== task.status) {
+      const { title } = await tx.task.findUniqueOrThrow({ where: { id }, select: { title: true } });
+      await logActivity(tx, {
+        actorId: user.id,
+        action: 'task.moved',
+        entityType: 'task',
+        entityId: id,
+        projectId: task.projectId,
+        taskId: id,
+        metadata: { title, from: task.status, to: column.status },
+      });
+    }
   });
   return loadTaskDetail(id);
 }
@@ -202,9 +284,12 @@ function invalidMove(message: string) {
 // (onDelete: Cascade in the schema).
 export function deleteTask(user: AuthUser, id: number) {
   return serializableTransaction(async (tx) => {
-    const { projectStatus } = await assertTaskPermission(user, id, 'delete', tx);
+    const { task, projectStatus } = await assertTaskPermission(user, id, 'delete', tx);
     assertProjectWritable(projectStatus);
+    const { title } = await tx.task.findUniqueOrThrow({ where: { id }, select: { title: true } });
     await tx.task.delete({ where: { id } });
+    // task_id has no foreign key, so this entry survives the deletion
+    await logActivity(tx, { actorId: user.id, action: 'task.deleted', entityType: 'task', entityId: id, projectId: task.projectId, taskId: id, metadata: { title } });
   });
 }
 

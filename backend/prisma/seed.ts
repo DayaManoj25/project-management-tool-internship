@@ -13,7 +13,7 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/db/prisma';
 import { countWorkingDays } from '../src/modules/leave/working-days';
-import { Role, TaskPriority, TaskStatus } from '../src/generated/prisma/client';
+import { Prisma, Role, TaskPriority, TaskStatus } from '../src/generated/prisma/client';
 
 const DEMO_PASSWORD = 'Password123!';
 const RESET = process.argv.includes('--reset');
@@ -78,7 +78,7 @@ async function resetDatabase() {
   // CASCADE also clears rows that reference them. Raw SQL: Prisma has no
   // built-in "truncate everything" command.
   await prisma.$executeRawUnsafe(`
-    TRUNCATE TABLE refresh_tokens, comments, task_labels, labels, tasks,
+    TRUNCATE TABLE activity_logs, refresh_tokens, comments, task_labels, labels, tasks,
                    project_members, projects, workspaces, team_members, teams,
                    leave_balances, leave_requests, leave_types, users
     RESTART IDENTITY CASCADE
@@ -166,6 +166,22 @@ async function main() {
       },
     });
 
+    // History (Phase 3): the activity feed starts with how the project was set up.
+    // Timestamps are spread over the past days so the demo feed looks real.
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 60 * 60 * 1000);
+    const history: Prisma.ActivityLogCreateManyInput[] = [
+      { actorId: spec.owner.id, action: 'project.created', entityType: 'project', entityId: project.id, projectId: project.id, metadata: { name: spec.name }, createdAt: hoursAgo(240) },
+      ...spec.team.map((m, i) => ({
+        actorId: spec.owner.id,
+        action: 'member.added',
+        entityType: 'member',
+        entityId: m.id,
+        projectId: project.id,
+        metadata: { user: { id: m.id, name: m.name }, role: 'MEMBER' },
+        createdAt: hoursAgo(239 - i),
+      })),
+    ];
+
     // Positions per column: 1000, 2000, 3000... (gaps leave room to insert between)
     const nextPosition: Record<TaskStatus, number> = { TODO: 0, IN_PROGRESS: 0, IN_REVIEW: 0, DONE: 0 };
 
@@ -190,6 +206,29 @@ async function main() {
         },
       });
       taskTotal++;
+      history.push({
+        actorId: spec.owner.id,
+        action: 'task.created',
+        entityType: 'task',
+        entityId: task.id,
+        projectId: project.id,
+        taskId: task.id,
+        metadata: { title: task.title, status: 'TODO' },
+        createdAt: hoursAgo(200 - i * 6),
+      });
+      if (status !== TaskStatus.TODO) {
+        const mover = task.assigneeId ?? spec.owner.id;
+        history.push({
+          actorId: mover,
+          action: 'task.moved',
+          entityType: 'task',
+          entityId: task.id,
+          projectId: project.id,
+          taskId: task.id,
+          metadata: { title: task.title, from: 'TODO', to: status },
+          createdAt: hoursAgo(100 - i * 4),
+        });
+      }
 
       // Some tasks get 2 subtasks (self-relation via parentTaskId)
       if (i % 4 === 0) {
@@ -216,6 +255,7 @@ async function main() {
         });
       }
     }
+    await prisma.activityLog.createMany({ data: history });
   }
 
   // --- Teams & reporting lines (Phase 2) -----------------------------------
@@ -323,7 +363,7 @@ async function main() {
   await seedLeave(ines!, vacation, new Date(nextMonday.getTime() - 28 * DAY), 2, 'APPROVED', noah!, 'Conference');
 
   console.log(
-    `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks, 3 teams, 3 leave types, 6 leave requests.`,
+    `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks, 3 teams, 3 leave types, 6 leave requests, ${await prisma.activityLog.count()} activity entries.`,
   );
   console.log(`Demo login: admin@teamflow.example / ${DEMO_PASSWORD}`);
 }
