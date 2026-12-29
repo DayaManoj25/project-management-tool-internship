@@ -3,6 +3,7 @@ import { serializableTransaction } from '../../db/transaction';
 import { Prisma } from '../../generated/prisma/client';
 import { pageToSkipTake } from '../../lib/schemas';
 import type { AuthUser } from '../../middleware/authenticate';
+import { publish } from '../../events/bus';
 import { logActivity } from '../activity/activity.service';
 import { assertCanManageWorkspace } from '../workspaces/workspaces.service';
 import { projectDetailFields } from './project.fields';
@@ -112,5 +113,6 @@ export async function updateProject(user: AuthUser, id: number, data: UpdateProj
     if (Object.keys(changes).length > 0) await log('project.updated', { name: updated.name, changes });
     return updated;
   });
+  await publish('project.changed', { actorId: user.id, projectId: id, taskId: null, kind: 'project.updated' });
   return withMyRole(user, project);
 }

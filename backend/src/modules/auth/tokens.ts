@@ -30,14 +30,15 @@ export function signAccessToken(payload: AccessTokenPayload): string {
   });
 }
 
-export function verifyAccessToken(token: string): AccessTokenPayload {
+export function verifyAccessToken(token: string): AccessTokenPayload & { exp: number } {
   // Throws if the signature is wrong (tampered/forged) or the token expired.
   // Pinning `algorithms` blocks "alg confusion" attacks (e.g. alg: "none").
   const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET, { algorithms: ['HS256'] });
-  if (typeof decoded === 'string' || typeof decoded.sub !== 'number') {
+  if (typeof decoded === 'string' || typeof decoded.sub !== 'number' || typeof decoded.exp !== 'number') {
     throw new Error('Invalid token payload');
   }
-  return { sub: decoded.sub, role: decoded.role as Role };
+  // exp = expiry time in SECONDS since 1970 (live updates hang up at that moment)
+  return { sub: decoded.sub, role: decoded.role as Role, exp: decoded.exp };
 }
 
 // Refresh token = 32 random bytes from a cryptographically secure generator,

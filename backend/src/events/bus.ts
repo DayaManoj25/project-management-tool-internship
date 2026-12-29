@@ -33,7 +33,33 @@ export interface DomainEvents {
     userId: number; // the requester
     request: { id: number; leaveType: string; startDate: Date; endDate: Date; status: 'APPROVED' | 'REJECTED'; note: string | null };
   };
+  // Something on a project's board changed (a task, a comment, the project
+  // itself or its members). Live updates (Step 19) tell everyone looking at
+  // that board to refresh it. It carries ids only, never content: each
+  // browser re-fetches through the normal API, which checks permissions.
+  'project.changed': {
+    actorId: number;
+    projectId: number;
+    taskId: number | null;
+    kind: ProjectChangeKind;
+    memberId?: number; // member.* kinds: whose membership changed
+  };
+  // These users' notification lists changed (new ones, or marked as read)
+  'notifications.changed': { userIds: number[] };
 }
+
+export type ProjectChangeKind =
+  | 'task.created'
+  | 'task.updated'
+  | 'task.moved'
+  | 'task.deleted'
+  | 'comment.added'
+  | 'comment.updated'
+  | 'comment.deleted'
+  | 'project.updated'
+  | 'member.added'
+  | 'member.updated'
+  | 'member.removed';
 
 type EventName = keyof DomainEvents;
 type Handler<K extends EventName> = (payload: DomainEvents[K]) => Promise<void> | void;

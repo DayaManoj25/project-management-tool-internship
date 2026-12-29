@@ -1,4 +1,5 @@
 import { serializableTransaction } from '../../db/transaction';
+import { publish } from '../../events/bus';
 import { logActivity } from '../activity/activity.service';
 import type { Prisma, ProjectRole } from '../../generated/prisma/client';
 import { AppError, notFound } from '../../lib/errors';
@@ -45,8 +46,8 @@ function countOwners(tx: Prisma.TransactionClient, projectId: number) {
   return tx.projectMember.count({ where: { projectId, projectRole: 'OWNER' } });
 }
 
-export function addMember(actor: AuthUser, projectId: number, { userId, projectRole }: AddMemberInput) {
-  return serializableTransaction(async (tx) => {
+export async function addMember(actor: AuthUser, projectId: number, { userId, projectRole }: AddMemberInput) {
+  const member = await serializableTransaction(async (tx) => {
     const { status } = await assertProjectPermission(actor, projectId, 'project:manageMembers', tx);
     assertProjectWritable(status);
 
@@ -71,10 +72,12 @@ export function addMember(actor: AuthUser, projectId: number, { userId, projectR
     });
     return member;
   });
+  await publish('project.changed', { actorId: actor.id, projectId, taskId: null, kind: 'member.added', memberId: userId });
+  return member;
 }
 
-export function updateMemberRole(actor: AuthUser, projectId: number, userId: number, projectRole: ProjectRole) {
-  return serializableTransaction(async (tx) => {
+export async function updateMemberRole(actor: AuthUser, projectId: number, userId: number, projectRole: ProjectRole) {
+  const member = await serializableTransaction(async (tx) => {
     const { status } = await assertProjectPermission(actor, projectId, 'project:manageMembers', tx);
     assertProjectWritable(status);
 
@@ -101,12 +104,15 @@ export function updateMemberRole(actor: AuthUser, projectId: number, userId: num
     }
     return updated;
   });
+  // Their role decides which buttons they see (e.g. a VIEWER can't drag cards)
+  await publish('project.changed', { actorId: actor.id, projectId, taskId: null, kind: 'member.updated', memberId: userId });
+  return member;
 }
 
 // Owners (and admins) remove anyone; any member may remove THEMSELVES (leave).
-export function removeMember(actor: AuthUser, projectId: number, userId: number) {
+export async function removeMember(actor: AuthUser, projectId: number, userId: number) {
   const isLeaving = actor.id === userId;
-  return serializableTransaction(async (tx) => {
+  await serializableTransaction(async (tx) => {
     const { status } = await assertProjectPermission(
       actor,
       projectId,
@@ -134,4 +140,6 @@ export function removeMember(actor: AuthUser, projectId: number, userId: number)
     // assigned to someone who can no longer even see it.
     await tx.task.updateMany({ where: { projectId, assigneeId: userId }, data: { assigneeId: null } });
   });
+  // Live updates also take the removed person out of the project's channel
+  await publish('project.changed', { actorId: actor.id, projectId, taskId: null, kind: 'member.removed', memberId: userId });
 }

@@ -55,25 +55,30 @@ export async function addComment(user: AuthUser, taskId: number, body: string) {
     });
     return { comment, task };
   });
-  // After commit: subscribers react (notifications for @mentions, the assignee...)
+  // After commit: subscribers react (notifications for @mentions, the assignee,
+  // live updates for everyone looking at the board)
+  await publish('project.changed', { actorId: user.id, projectId: task.projectId, taskId, kind: 'comment.added' });
   await publish('comment.added', { actorId: user.id, comment: { id: comment.id, body }, task });
   return comment;
 }
 
-export function editComment(user: AuthUser, taskId: number, commentId: number, body: string) {
-  return serializableTransaction(async (tx) => {
-    const { projectStatus } = await assertTaskPermission(user, taskId, 'write', tx);
+export async function editComment(user: AuthUser, taskId: number, commentId: number, body: string) {
+  const { comment, projectId } = await serializableTransaction(async (tx) => {
+    const { task, projectStatus } = await assertTaskPermission(user, taskId, 'write', tx);
     const comment = await findCommentOnTask(tx, taskId, commentId);
     if (comment.userId !== user.id) {
       throw forbidden('Only the author can edit a comment');
     }
     assertProjectWritable(projectStatus);
-    return tx.comment.update({ where: { id: commentId }, data: { body }, select: commentFields });
+    const updated = await tx.comment.update({ where: { id: commentId }, data: { body }, select: commentFields });
+    return { comment: updated, projectId: task.projectId };
   });
+  await publish('project.changed', { actorId: user.id, projectId, taskId, kind: 'comment.updated' });
+  return comment;
 }
 
-export function deleteComment(user: AuthUser, taskId: number, commentId: number) {
-  return serializableTransaction(async (tx) => {
+export async function deleteComment(user: AuthUser, taskId: number, commentId: number) {
+  const projectId = await serializableTransaction(async (tx) => {
     const { projectStatus, projectRole } = await assertTaskPermission(user, taskId, 'view', tx);
     const comment = await findCommentOnTask(tx, taskId, commentId);
     const isAuthor = comment.userId === user.id && canPerform(user, projectRole, 'task:write');
@@ -92,5 +97,7 @@ export function deleteComment(user: AuthUser, taskId: number, commentId: number)
       taskId,
       metadata: { taskTitle: task.title },
     });
+    return task.projectId;
   });
+  await publish('project.changed', { actorId: user.id, projectId, taskId, kind: 'comment.deleted' });
 }

@@ -130,7 +130,8 @@ export async function createTask(user: AuthUser, projectId: number, input: Creat
     return task;
   });
   const created = await loadTaskDetail(id);
-  // After commit: tell subscribers (notifications, live updates) about the assignment
+  // After commit: tell subscribers (notifications, live updates)
+  await publish('project.changed', { actorId: user.id, projectId, taskId: id, kind: 'task.created' });
   if (created.assignee) {
     await publish('task.assigned', { actorId: user.id, assigneeId: created.assignee.id, task: { id, title: created.title, projectId } });
   }
@@ -209,6 +210,7 @@ export async function updateTask(user: AuthUser, id: number, input: UpdateTaskIn
     return { projectId: task.projectId, assigneeChanged: 'assignee' in changes };
   });
   const updated = await loadTaskDetail(id);
+  await publish('project.changed', { actorId: user.id, projectId, taskId: id, kind: 'task.updated' });
   if (assigneeChanged && updated.assignee) {
     await publish('task.assigned', { actorId: user.id, assigneeId: updated.assignee.id, task: { id, title: updated.title, projectId } });
   }
@@ -225,7 +227,7 @@ export async function moveTask(user: AuthUser, id: number, { status, afterTaskId
   // Serializable: if two people drop cards into the SAME gap at the same
   // time, both would compute the same midpoint. Postgres aborts one, and its
   // retry sees the other card and picks a new spot.
-  await serializableTransaction(async (tx) => {
+  const projectId = await serializableTransaction(async (tx) => {
     const { task, projectStatus } = await assertTaskPermission(user, id, 'write', tx);
     assertProjectWritable(projectStatus);
     if (task.parentTaskId !== null) {
@@ -272,7 +274,10 @@ export async function moveTask(user: AuthUser, id: number, { status, afterTaskId
         metadata: { title, from: task.status, to: column.status },
       });
     }
+    return task.projectId;
   });
+  // Published even for a pure reorder inside a column: other boards must show the new order
+  await publish('project.changed', { actorId: user.id, projectId, taskId: id, kind: 'task.moved' });
   return loadTaskDetail(id);
 }
 
@@ -282,15 +287,17 @@ function invalidMove(message: string) {
 
 // Deleting a task also deletes its subtasks and comments
 // (onDelete: Cascade in the schema).
-export function deleteTask(user: AuthUser, id: number) {
-  return serializableTransaction(async (tx) => {
+export async function deleteTask(user: AuthUser, id: number) {
+  const projectId = await serializableTransaction(async (tx) => {
     const { task, projectStatus } = await assertTaskPermission(user, id, 'delete', tx);
     assertProjectWritable(projectStatus);
     const { title } = await tx.task.findUniqueOrThrow({ where: { id }, select: { title: true } });
     await tx.task.delete({ where: { id } });
     // task_id has no foreign key, so this entry survives the deletion
     await logActivity(tx, { actorId: user.id, action: 'task.deleted', entityType: 'task', entityId: id, projectId: task.projectId, taskId: id, metadata: { title } });
+    return task.projectId;
   });
+  await publish('project.changed', { actorId: user.id, projectId, taskId: id, kind: 'task.deleted' });
 }
 
 // Labels a task in this project can use (they belong to the workspace)

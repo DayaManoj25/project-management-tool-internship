@@ -1,0 +1,168 @@
+import type { Server as HttpServer } from 'node:http';
+import { Server } from 'socket.io';
+import { prisma } from '../db/prisma';
+import { type ProjectChangeKind, subscribe } from '../events/bus';
+import { logger } from '../lib/logger';
+import { verifyAccessToken } from '../modules/auth/tokens';
+import { assertProjectPermission } from '../modules/projects/project.permissions';
+
+// LIVE UPDATES with Socket.IO.
+//
+// HTTP is "ask and get an answer": the browser only learns about a change when
+// it asks again. A WebSocket is a connection that STAYS OPEN, so the server can
+// push a message the moment something happens. Socket.IO adds the useful parts
+// on top of raw WebSockets: automatic reconnection, a fallback for networks
+// that block WebSockets (long polling), named events, and ROOMS.
+//
+// ROOMS are named groups of connections; the server sends to a room and every
+// connection in it receives the message:
+//   user:<id>     every open tab of one person (joined automatically)
+//   project:<id>  everyone looking at that project's board (joined on request,
+//                 after the same permission check as GET /projects/:id)
+//
+// The messages carry IDS ONLY ("task 12 in project 3 was moved"), never task
+// data. The browser re-fetches through the normal API, which checks
+// permissions again, so a socket can never leak data the REST API would refuse.
+//
+// One backend instance for now. With several instances, a user's socket may be
+// connected to instance A while the change happens on instance B: the Redis
+// adapter (@socket.io/redis-adapter) would relay room messages between them.
+
+export interface ProjectChangedEvent {
+  projectId: number;
+  taskId: number | null;
+  kind: ProjectChangeKind;
+  actorId: number;
+}
+
+type JoinResult = { ok: true } | { ok: false; error: 'BAD_REQUEST' | 'NOT_FOUND' };
+
+export interface ServerToClientEvents {
+  'project:changed': (event: ProjectChangedEvent) => void;
+  'notifications:changed': () => void;
+}
+
+export interface ClientToServerEvents {
+  'project:join': (projectId: number, ack: (result: JoinResult) => void) => void;
+  'project:leave': (projectId: number) => void;
+}
+
+interface SocketData {
+  userId: number;
+  tokenExpiresAt: number; // ms since epoch
+}
+
+export const userRoom = (userId: number) => `user:${userId}`;
+export const projectRoom = (projectId: number) => `project:${projectId}`;
+
+// setTimeout can't wait longer than ~24.8 days (a 32-bit number of ms)
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+// The error a client sees in its "connect_error" handler: err.message + err.data.code
+function connectionError(code: 'UNAUTHORIZED' | 'INVALID_ACCESS_TOKEN', message: string) {
+  return Object.assign(new Error(message), { data: { code } });
+}
+
+const isId = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
+
+export function attachRealtime(httpServer: HttpServer) {
+  const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(httpServer, {
+    serveClient: false, // the frontend bundles its own client library
+    // Clients only ever send tiny messages ({ projectId }). The default limit
+    // is 1 MB; a small one stops anyone from pushing big payloads at us.
+    maxHttpBufferSize: 10_000,
+  });
+
+  // AUTHENTICATION, once per connection (the "handshake"), like the
+  // `authenticate` middleware does for every HTTP request.
+  // The access token comes in the handshake's `auth` field, NOT in a cookie.
+  // That also rules out "cross-site WebSocket hijacking": WebSockets ignore
+  // CORS, so if we trusted cookies, any website could open a socket with the
+  // visitor's cookies attached. A token it can't read gives it nothing.
+  io.use(async (socket, next) => {
+    const token: unknown = socket.handshake.auth?.token;
+    if (typeof token !== 'string') return next(connectionError('UNAUTHORIZED', 'Missing access token'));
+
+    let payload;
+    try {
+      payload = verifyAccessToken(token);
+    } catch {
+      // The client reacts to this code by refreshing its token and reconnecting
+      return next(connectionError('INVALID_ACCESS_TOKEN', 'Invalid or expired access token'));
+    }
+    // Socket.IO does not catch errors thrown by an async middleware: the
+    // connection would just hang. So a failing lookup (database down) must be
+    // handed to next() explicitly, which refuses the connection.
+    let user;
+    try {
+      user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true } });
+    } catch (err) {
+      logger.error({ err }, 'Live updates: user lookup failed');
+      return next(new Error('Server error'));
+    }
+    if (!user) return next(connectionError('UNAUTHORIZED', 'User no longer exists'));
+
+    socket.data.userId = user.id;
+    socket.data.tokenExpiresAt = payload.exp * 1000;
+    next();
+  });
+
+  io.on('connection', (socket) => {
+    const { userId, tokenExpiresAt } = socket.data;
+    void socket.join(userRoom(userId));
+
+    // A REST request with an expired token is refused; an open socket would
+    // otherwise keep listening forever. So the server hangs up when the token
+    // expires, and the client reconnects with a fresh one. After logout, the
+    // person keeps live updates at most until then, the same as an access token.
+    const expiry = setTimeout(() => socket.disconnect(true), Math.min(Math.max(tokenExpiresAt - Date.now(), 0), MAX_TIMER_MS));
+    socket.on('disconnect', () => clearTimeout(expiry));
+
+    // "I opened project 3's board": allowed only if GET /projects/3 would be.
+    // The role is read fresh from the database, like the HTTP middleware does.
+    socket.on('project:join', async (projectId, ack) => {
+      if (typeof ack !== 'function') return; // a client must ask for the result
+      if (!isId(projectId)) return ack({ ok: false, error: 'BAD_REQUEST' });
+      try {
+        const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, role: true } });
+        await assertProjectPermission(user, projectId, 'project:view');
+        await socket.join(projectRoom(projectId));
+        ack({ ok: true });
+      } catch {
+        // missing project, not a member, or deleted user: the same answer
+        ack({ ok: false, error: 'NOT_FOUND' });
+      }
+    });
+
+    socket.on('project:leave', (projectId) => {
+      if (isId(projectId)) void socket.leave(projectRoom(projectId));
+    });
+  });
+
+  // Turn domain events (from the event bus) into socket messages
+  const unsubscribe = [
+    subscribe('project.changed', ({ actorId, projectId, taskId, kind, memberId }) => {
+      io.to(projectRoom(projectId)).emit('project:changed', { projectId, taskId, kind, actorId });
+      // A removed member gets this last message (their board then finds out it
+      // has no access any more) and is taken out of the room.
+      if (kind === 'member.removed' && memberId) io.in(userRoom(memberId)).socketsLeave(projectRoom(projectId));
+    }),
+    subscribe('notifications.changed', ({ userIds }) => {
+      if (userIds.length) io.to(userIds.map(userRoom)).emit('notifications:changed');
+    }),
+  ];
+
+  logger.info('Live updates (Socket.IO) ready');
+
+  return {
+    io,
+    // Disconnects every client and closes the HTTP server too. Needed for a
+    // graceful shutdown: server.close() alone waits for open connections, and
+    // a WebSocket stays open until someone closes it.
+    close: () =>
+      new Promise<void>((resolve) => {
+        unsubscribe.forEach((stop) => stop());
+        void io.close(() => resolve());
+      }),
+  };
+}

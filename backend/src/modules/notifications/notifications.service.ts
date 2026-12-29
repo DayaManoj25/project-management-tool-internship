@@ -1,5 +1,5 @@
 import { prisma } from '../../db/prisma';
-import { subscribe } from '../../events/bus';
+import { publish, subscribe } from '../../events/bus';
 import { Prisma } from '../../generated/prisma/client';
 import { notFound } from '../../lib/errors';
 import { pageToSkipTake } from '../../lib/schemas';
@@ -21,8 +21,12 @@ async function actorSummary(actorId: number) {
   return prisma.user.findUniqueOrThrow({ where: { id: actorId }, select: { id: true, name: true } });
 }
 
-function save(list: NewNotification[]) {
-  return list.length ? prisma.notification.createMany({ data: list }) : Promise.resolve();
+// Saves the notifications, then announces who got one (live updates push it
+// to their open tabs right away)
+async function save(list: NewNotification[]) {
+  if (!list.length) return;
+  await prisma.notification.createMany({ data: list });
+  await publish('notifications.changed', { userIds: [...new Set(list.map((n) => n.userId))] });
 }
 
 let registered = false;
@@ -119,9 +123,12 @@ export async function listNotifications(user: AuthUser, { unreadOnly, page, page
 export async function markRead(user: AuthUser, id: number) {
   const { count } = await prisma.notification.updateMany({ where: { id, userId: user.id }, data: { read: true } });
   if (count === 0) throw notFound('Notification not found');
+  // Their OTHER open tabs update the unread count too
+  await publish('notifications.changed', { userIds: [user.id] });
 }
 
 export async function markAllRead(user: AuthUser) {
   const { count } = await prisma.notification.updateMany({ where: { userId: user.id, read: false }, data: { read: true } });
+  if (count > 0) await publish('notifications.changed', { userIds: [user.id] });
   return { updated: count };
 }

@@ -11,7 +11,12 @@ import {
 describe('access tokens (JWT)', () => {
   it('signs a token that verifies back to the same payload', () => {
     const token = signAccessToken({ sub: 42, role: 'MANAGER' });
-    expect(verifyAccessToken(token)).toEqual({ sub: 42, role: 'MANAGER' });
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const { exp, ...payload } = verifyAccessToken(token);
+    expect(payload).toEqual({ sub: 42, role: 'MANAGER' });
+    // exp (seconds) = about 15 minutes from now (live updates hang up then)
+    expect(exp - nowSeconds).toBeGreaterThanOrEqual(15 * 60 - 1);
+    expect(exp - nowSeconds).toBeLessThanOrEqual(15 * 60 + 1);
   });
 
   it('rejects a token whose payload was tampered with', () => {
