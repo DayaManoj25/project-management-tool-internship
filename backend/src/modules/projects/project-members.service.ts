@@ -113,12 +113,7 @@ export async function updateMemberRole(actor: AuthUser, projectId: number, userI
 export async function removeMember(actor: AuthUser, projectId: number, userId: number) {
   const isLeaving = actor.id === userId;
   await serializableTransaction(async (tx) => {
-    const { status } = await assertProjectPermission(
-      actor,
-      projectId,
-      isLeaving ? 'project:view' : 'project:manageMembers',
-      tx,
-    );
+    const { status } = await assertProjectPermission(actor, projectId, isLeaving ? 'project:view' : 'project:manageMembers', tx);
     assertProjectWritable(status);
 
     const membership = await findMembership(tx, projectId, userId);

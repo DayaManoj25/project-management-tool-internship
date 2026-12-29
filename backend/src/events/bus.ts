@@ -75,7 +75,7 @@ export function subscribe<K extends EventName>(name: K, handler: Handler<K>): ()
 }
 
 export async function publish<K extends EventName>(name: K, payload: DomainEvents[K]): Promise<void> {
-  const list = (handlers[name] ?? []);
+  const list = handlers[name] ?? [];
   // `async (handler) => ...` turns a subscriber that THROWS right away (not
   // just one returning a rejected promise) into a rejection too. Without it, a
   // synchronous throw escaped before allSettled could catch it -> HTTP 500

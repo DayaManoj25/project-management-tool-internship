@@ -266,7 +266,14 @@ export async function getBalances(actor: AuthUser, { userId, year }: { userId?: 
     const total = row?.total ?? type.yearlyAllowance;
     const used = row?.used ?? 0;
     const reserved = pending.find((p) => p.leaveTypeId === type.id)?._sum.days ?? 0;
-    return { leaveType: { id: type.id, name: type.name }, year: targetYear, total, used, pending: reserved, available: total - used - reserved };
+    return {
+      leaveType: { id: type.id, name: type.name },
+      year: targetYear,
+      total,
+      used,
+      pending: reserved,
+      available: total - used - reserved,
+    };
   });
 }
 

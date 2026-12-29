@@ -21,7 +21,9 @@ export async function runAttachmentCleanup(now = new Date()) {
 
   const stored = await fs.readdir(filesDir());
   const known = new Set(
-    (await prisma.attachment.findMany({ where: { storageKey: { in: stored.filter(isStorageKey) } }, select: { storageKey: true } })).map((a) => a.storageKey),
+    (await prisma.attachment.findMany({ where: { storageKey: { in: stored.filter(isStorageKey) } }, select: { storageKey: true } })).map(
+      (a) => a.storageKey,
+    ),
   );
   let removedOrphans = 0;
   for (const name of stored) {

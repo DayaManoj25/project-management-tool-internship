@@ -52,7 +52,11 @@ export async function assertCanUpload(user: AuthUser, taskId: number) {
 // fails, delete the file again. So a row never points to a missing file; at
 // worst (a crash right between the two) a file has no row, and the daily
 // cleanup job deletes it.
-export async function addAttachment(user: AuthUser, taskId: number, file: { tmpPath: string; filename: string; mimeType: string; size: number }) {
+export async function addAttachment(
+  user: AuthUser,
+  taskId: number,
+  file: { tmpPath: string; filename: string; mimeType: string; size: number },
+) {
   const storageKey = await moveIntoStorage(file.tmpPath);
   try {
     const { attachment, projectId } = await serializableTransaction(async (tx) => {

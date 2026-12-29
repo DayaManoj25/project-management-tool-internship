@@ -85,7 +85,11 @@ export function createAttachmentsRouter() {
         const filename = cleanFilename(file.originalname);
         const type = detectFileType(filename, await readHead(file.path, SNIFF_BYTES));
         if (!type) {
-          throw new AppError(415, 'UNSUPPORTED_FILE_TYPE', `This type of file is not allowed (or its content doesn't match its name). Allowed: ${ALLOWED_EXTENSIONS.join(', ')}`);
+          throw new AppError(
+            415,
+            'UNSUPPORTED_FILE_TYPE',
+            `This type of file is not allowed (or its content doesn't match its name). Allowed: ${ALLOWED_EXTENSIONS.join(', ')}`,
+          );
         }
         const attachment = await addAttachment(req.user!, taskId, { tmpPath: file.path, filename, mimeType: type.mime, size: file.size });
         res.status(201).json({ attachment });

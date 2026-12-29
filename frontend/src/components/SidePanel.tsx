@@ -3,7 +3,17 @@ import { useEffect, type ReactNode } from 'react'
 
 // A panel that slides in from the right (Team Board member tasks, task editor).
 // A labelled dialog; Escape or the X button closes it.
-export function SidePanel({ title, icon, onClose, children }: { title: string; icon?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function SidePanel({
+  title,
+  icon,
+  onClose,
+  children,
+}: {
+  title: string
+  icon?: ReactNode
+  onClose: () => void
+  children: ReactNode
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)

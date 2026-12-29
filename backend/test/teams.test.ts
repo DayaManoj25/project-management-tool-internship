@@ -34,9 +34,15 @@ async function seedOrg() {
   const leadership = await prisma.team.create({
     data: { name: 'Leadership', leadId: ava.id, members: { create: { userId: ava.id, designation: 'Head of Operations' } } },
   });
-  await prisma.teamMember.create({ data: { userId: maya.id, teamId: leadership.id, designation: 'Engineering Manager', reportsToUserId: ava.id } });
+  await prisma.teamMember.create({
+    data: { userId: maya.id, teamId: leadership.id, designation: 'Engineering Manager', reportsToUserId: ava.id },
+  });
   const engineering = await prisma.team.create({
-    data: { name: 'Engineering', leadId: hana.id, members: { create: { userId: hana.id, designation: 'Team Lead', reportsToUserId: maya.id } } },
+    data: {
+      name: 'Engineering',
+      leadId: hana.id,
+      members: { create: { userId: hana.id, designation: 'Team Lead', reportsToUserId: maya.id } },
+    },
   });
   for (const u of [leo, priya]) {
     await prisma.teamMember.create({ data: { userId: u.id, teamId: engineering.id, designation: 'Developer', reportsToUserId: hana.id } });
@@ -120,7 +126,7 @@ describe('creating and changing teams (admins only)', () => {
     const busy = await api(ava).post('/api/v1/teams', { name: 'New', leadId: leo.id });
     expect([busy.status, busy.body.error.code]).toEqual([409, 'ALREADY_IN_TEAM']);
     expect((await api(ava).post('/api/v1/teams', { name: 'New', leadId: 999999 })).status).toBe(404);
-    expect((await api(ava).post('/api/v1/teams', { name: '' , leadId: zara.id })).status).toBe(400);
+    expect((await api(ava).post('/api/v1/teams', { name: '', leadId: zara.id })).status).toBe(400);
   });
 
   it('renames a team and changes the lead (the new lead must be a member)', async () => {

@@ -26,7 +26,12 @@ export function TeamBoardPage() {
   })
 
   if (!validId || (error instanceof ApiError && error.status === 404)) return <NotFoundPage what="team" />
-  if (error) return <p role="alert" className="p-6 text-danger">Could not load the team: {error.message}</p>
+  if (error)
+    return (
+      <p role="alert" className="p-6 text-danger">
+        Could not load the team: {error.message}
+      </p>
+    )
   if (!data) return <p className="p-6 text-muted">Loading team…</p>
 
   const { board } = data
@@ -121,38 +126,38 @@ function MemberTasksPanel({ user, onClose }: { user: UserSummary; onClose: () =>
 
   return (
     <SidePanel title={`${user.name}'s tasks`} icon={<Avatar user={user} />} onClose={onClose}>
-        <p className="mb-4 text-xs text-muted">Only tasks in projects you are a member of are listed.</p>
-        {isPending ? (
-          <p className="text-sm text-muted">Loading…</p>
-        ) : error ? (
-          <p role="alert" className="text-sm text-danger">
-            {error.message}
-          </p>
-        ) : data.tasks.length === 0 ? (
-          <p className="text-sm text-muted">No tasks you can see.</p>
-        ) : (
-          <ul className="space-y-2">
-            {data.tasks.map((t) => {
-              const due = t.dueDate ? dueLabel(t.dueDate, t.status) : null
-              return (
-                <li key={t.id} className="rounded-xl border border-line bg-surface p-3">
-                  <div className="flex items-start gap-2">
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${STATUS_DOTS[t.status]}`} aria-hidden />
-                    <span className="min-w-0 flex-1 text-sm font-medium">{t.title}</span>
-                    {due && <span className={`shrink-0 text-xs ${due.overdue ? 'text-danger' : 'text-muted'}`}>{due.text}</span>}
-                  </div>
-                  <div className="mt-1 pl-4 text-xs text-muted">
-                    {STATUS_LABELS[t.status]}
-                    {t.parentTaskId && ' · subtask'} ·{' '}
-                    <Link to={`/projects/${t.project.id}`} className="hover:text-accent">
-                      {t.project.name}
-                    </Link>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+      <p className="mb-4 text-xs text-muted">Only tasks in projects you are a member of are listed.</p>
+      {isPending ? (
+        <p className="text-sm text-muted">Loading…</p>
+      ) : error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error.message}
+        </p>
+      ) : data.tasks.length === 0 ? (
+        <p className="text-sm text-muted">No tasks you can see.</p>
+      ) : (
+        <ul className="space-y-2">
+          {data.tasks.map((t) => {
+            const due = t.dueDate ? dueLabel(t.dueDate, t.status) : null
+            return (
+              <li key={t.id} className="rounded-xl border border-line bg-surface p-3">
+                <div className="flex items-start gap-2">
+                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${STATUS_DOTS[t.status]}`} aria-hidden />
+                  <span className="min-w-0 flex-1 text-sm font-medium">{t.title}</span>
+                  {due && <span className={`shrink-0 text-xs ${due.overdue ? 'text-danger' : 'text-muted'}`}>{due.text}</span>}
+                </div>
+                <div className="mt-1 pl-4 text-xs text-muted">
+                  {STATUS_LABELS[t.status]}
+                  {t.parentTaskId && ' · subtask'} ·{' '}
+                  <Link to={`/projects/${t.project.id}`} className="hover:text-accent">
+                    {t.project.name}
+                  </Link>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </SidePanel>
   )
 }

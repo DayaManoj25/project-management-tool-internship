@@ -60,7 +60,12 @@ export function DashboardPage() {
   })
 
   if (isPending) return <p className="p-6 text-muted">Loading dashboard…</p>
-  if (error) return <p role="alert" className="p-6 text-danger">Could not load the dashboard: {error.message}</p>
+  if (error)
+    return (
+      <p role="alert" className="p-6 text-danger">
+        Could not load the dashboard: {error.message}
+      </p>
+    )
 
   const statusRows = STATUSES.map((status) => ({ status: STATUS_LABELS[status], count: data.tasksByStatus[status] }))
   const openTasks = (myTasks.data?.tasks ?? []).filter((t) => t.status !== 'DONE').slice(0, 8)
@@ -73,7 +78,12 @@ export function DashboardPage() {
         {/* KPI row: headline numbers are stat tiles, not charts */}
         <section aria-label="Totals" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatTile icon={<CircleDot size={16} aria-hidden />} label="Open tasks" value={data.totals.open} />
-          <StatTile icon={<AlertTriangle size={16} aria-hidden />} label="Overdue" value={data.totals.overdue} critical={data.totals.overdue > 0} />
+          <StatTile
+            icon={<AlertTriangle size={16} aria-hidden />}
+            label="Overdue"
+            value={data.totals.overdue}
+            critical={data.totals.overdue > 0}
+          />
           <StatTile icon={<UserRound size={16} aria-hidden />} label="Assigned to you" value={data.totals.myOpen} hint="open" />
           <StatTile icon={<CheckCircle2 size={16} aria-hidden />} label="Done" value={data.totals.done} />
         </section>
@@ -88,7 +98,14 @@ export function DashboardPage() {
               <ResponsiveContainer width="100%" height={180} initialDimension={{ width: 400, height: 180 }}>
                 <BarChart data={statusRows} layout="vertical" margin={{ top: 0, right: 32, bottom: 0, left: 0 }} barCategoryGap={8}>
                   <XAxis type="number" hide allowDecimals={false} />
-                  <YAxis type="category" dataKey="status" width={90} axisLine={false} tickLine={false} tick={{ fill: colors.tick, fontSize: 13 }} />
+                  <YAxis
+                    type="category"
+                    dataKey="status"
+                    width={90}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: colors.tick, fontSize: 13 }}
+                  />
                   {/* Tooltip text in text colours, never the bar colour */}
                   <Tooltip
                     cursor={{ fill: colors.cursor }}
@@ -164,64 +181,67 @@ export function DashboardPage() {
           </section>
 
           <div className="flex flex-col gap-5 xl:row-span-2">
-          {/* Your own open work, from GET /users/:id/tasks */}
-          <section aria-labelledby="my-tasks" className={card}>
-            <h2 id="my-tasks" className="mb-3 text-sm font-semibold">
-              Your open tasks
-            </h2>
-            {myTasks.isPending ? (
-              <p className="text-sm text-muted">Loading…</p>
-            ) : openTasks.length === 0 ? (
-              <p className="text-sm text-muted">Nothing assigned to you right now.</p>
-            ) : (
-              <ul className="space-y-1">
-                {openTasks.map((t) => {
-                  const due = t.dueDate ? dueLabel(t.dueDate, t.status) : null
-                  return (
-                    <li key={t.id}>
-                      <Link to={`/projects/${t.project.id}`} className="flex items-start gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
-                        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${STATUS_DOTS[t.status]}`} title={STATUS_LABELS[t.status]} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">{t.title}</span>
-                          <span className="block text-xs text-muted">
-                            {t.project.name} · {STATUS_LABELS[t.status]}
+            {/* Your own open work, from GET /users/:id/tasks */}
+            <section aria-labelledby="my-tasks" className={card}>
+              <h2 id="my-tasks" className="mb-3 text-sm font-semibold">
+                Your open tasks
+              </h2>
+              {myTasks.isPending ? (
+                <p className="text-sm text-muted">Loading…</p>
+              ) : openTasks.length === 0 ? (
+                <p className="text-sm text-muted">Nothing assigned to you right now.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {openTasks.map((t) => {
+                    const due = t.dueDate ? dueLabel(t.dueDate, t.status) : null
+                    return (
+                      <li key={t.id}>
+                        <Link to={`/projects/${t.project.id}`} className="flex items-start gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
+                          <span
+                            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${STATUS_DOTS[t.status]}`}
+                            title={STATUS_LABELS[t.status]}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{t.title}</span>
+                            <span className="block text-xs text-muted">
+                              {t.project.name} · {STATUS_LABELS[t.status]}
+                            </span>
                           </span>
-                        </span>
-                        {due && <span className={`shrink-0 text-xs ${due.overdue ? 'text-danger' : 'text-muted'}`}>{due.text}</span>}
-                      </Link>
+                          {due && <span className={`shrink-0 text-xs ${due.overdue ? 'text-danger' : 'text-muted'}`}>{due.text}</span>}
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+
+            {/* Approved leave this week: dates only, never the leave type (it can be private) */}
+            <section aria-labelledby="out-this-week" className={card}>
+              <h2 id="out-this-week" className="mb-3 text-sm font-semibold">
+                Out this week
+              </h2>
+              {data.outThisWeek.length === 0 ? (
+                <p className="text-sm text-muted">Everyone is in this week.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {data.outThisWeek.map((o) => (
+                    <li key={`${o.user.id}-${o.startDate}`} className="flex items-center gap-3 text-sm">
+                      <Avatar user={o.user} size="sm" />
+                      <span className="flex-1">{o.user.name}</span>
+                      <span className="text-xs text-muted tabular-nums">{formatDateRange(o.startDate, o.endDate)}</span>
                     </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
+                  ))}
+                </ul>
+              )}
+            </section>
 
-          {/* Approved leave this week: dates only, never the leave type (it can be private) */}
-          <section aria-labelledby="out-this-week" className={card}>
-            <h2 id="out-this-week" className="mb-3 text-sm font-semibold">
-              Out this week
-            </h2>
-            {data.outThisWeek.length === 0 ? (
-              <p className="text-sm text-muted">Everyone is in this week.</p>
-            ) : (
-              <ul className="space-y-2">
-                {data.outThisWeek.map((o) => (
-                  <li key={`${o.user.id}-${o.startDate}`} className="flex items-center gap-3 text-sm">
-                    <Avatar user={o.user} size="sm" />
-                    <span className="flex-1">{o.user.name}</span>
-                    <span className="text-xs text-muted tabular-nums">{formatDateRange(o.startDate, o.endDate)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="recent-activity" className={card}>
-            <h2 id="recent-activity" className="mb-3 text-sm font-semibold">
-              Recent activity
-            </h2>
-            {recent.data ? <ActivityList entries={recent.data.activity} showProject /> : <p className="text-sm text-muted">Loading…</p>}
-          </section>
+            <section aria-labelledby="recent-activity" className={card}>
+              <h2 id="recent-activity" className="mb-3 text-sm font-semibold">
+                Recent activity
+              </h2>
+              {recent.data ? <ActivityList entries={recent.data.activity} showProject /> : <p className="text-sm text-muted">Loading…</p>}
+            </section>
           </div>
 
           <section aria-labelledby="overdue" className={`${card} xl:col-span-2`}>

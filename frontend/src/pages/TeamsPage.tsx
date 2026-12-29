@@ -28,7 +28,10 @@ export function TeamsPage() {
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {data.teams.map((team) => (
               <li key={team.id}>
-                <Link to={`/teams/${team.id}`} className="block rounded-2xl border border-line bg-surface p-5 transition hover:border-accent">
+                <Link
+                  to={`/teams/${team.id}`}
+                  className="block rounded-2xl border border-line bg-surface p-5 transition hover:border-accent"
+                >
                   <div className="flex items-center justify-between">
                     <h2 className="font-semibold">{team.name}</h2>
                     <span className="flex items-center gap-1 text-xs text-muted">

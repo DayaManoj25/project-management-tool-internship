@@ -83,7 +83,14 @@ async function seed() {
     });
   const onLeaveToday = (user: U) =>
     prisma.leaveRequest.create({
-      data: { userId: user.id, leaveTypeId: vacation.id, startDate: date('2030-06-10'), endDate: date('2030-06-14'), days: 5, status: 'APPROVED' },
+      data: {
+        userId: user.id,
+        leaveTypeId: vacation.id,
+        startDate: date('2030-06-10'),
+        endDate: date('2030-06-14'),
+        days: 5,
+        status: 'APPROVED',
+      },
     });
   return { maya, leo, priya, admin, project, archived, vacation, sick, task, onLeaveToday };
 }
@@ -177,13 +184,25 @@ describe('leave balance reset', () => {
 
     const result = await runLeaveBalanceReset(NOW, 2031);
     expect(result).toEqual({ year: 2031, balancesCreated: 4 * 2 - 1, notified: 4 });
-    expect(await prisma.leaveBalance.findMany({ where: { userId: leo.id, year: 2031 }, orderBy: { leaveTypeId: 'asc' }, select: { leaveTypeId: true, total: true, used: true } })).toEqual([
+    expect(
+      await prisma.leaveBalance.findMany({
+        where: { userId: leo.id, year: 2031 },
+        orderBy: { leaveTypeId: 'asc' },
+        select: { leaveTypeId: true, total: true, used: true },
+      }),
+    ).toEqual([
       { leaveTypeId: vacation.id, total: 20, used: 3 }, // untouched
       { leaveTypeId: sick.id, total: 10, used: 0 },
     ]);
     expect(await notificationsOf(maya.id, 'leave.balances_ready')).toEqual([
       {
-        payload: { year: 2031, balances: [{ leaveType: 'Sick', total: 10 }, { leaveType: 'Vacation', total: 20 }] },
+        payload: {
+          year: 2031,
+          balances: [
+            { leaveType: 'Sick', total: 10 },
+            { leaveType: 'Vacation', total: 20 },
+          ],
+        },
         dedupeKey: `leave.balances_ready:${maya.id}:2031`,
       },
     ]);
@@ -211,7 +230,10 @@ describe('the queue (Redis + worker)', () => {
     expect((await request(app).get('/api/v1/admin/jobs').set('Authorization', authHeader(leo))).status).toBe(403);
     expect((await request(app).post('/api/v1/admin/jobs/overdue-alerts/run').set('Authorization', authHeader(leo))).status).toBe(403);
     expect((await request(app).post('/api/v1/admin/jobs/rm-rf/run').set('Authorization', authHeader(admin))).status).toBe(404);
-    expect((await request(app).post('/api/v1/admin/jobs/leave-balance-reset/run').set('Authorization', authHeader(admin)).send({ year: 'next' })).status).toBe(400);
+    expect(
+      (await request(app).post('/api/v1/admin/jobs/leave-balance-reset/run').set('Authorization', authHeader(admin)).send({ year: 'next' }))
+        .status,
+    ).toBe(400);
   });
 
   it('runs a job end to end: API -> queue -> worker -> notification pushed live to the browser', async () => {
@@ -244,9 +266,19 @@ describe('the queue (Redis + worker)', () => {
 
       const jobs = (await request(app).get('/api/v1/admin/jobs').set('Authorization', authHeader(admin))).body;
       expect(jobs.recent[0]).toEqual(
-        expect.objectContaining({ id: res.body.job.id, name: 'overdue-alerts', state: 'completed', result: { overdueTasks: 1, skippedOnLeave: 0, notified: 1 } }),
+        expect.objectContaining({
+          id: res.body.job.id,
+          name: 'overdue-alerts',
+          state: 'completed',
+          result: { overdueTasks: 1, skippedOnLeave: 0, notified: 1 },
+        }),
       );
-      expect(jobs.schedules.map((s: { name: string }) => s.name)).toEqual(['overdue-alerts', 'daily-digest', 'leave-balance-reset', 'attachment-cleanup']);
+      expect(jobs.schedules.map((s: { name: string }) => s.name)).toEqual([
+        'overdue-alerts',
+        'daily-digest',
+        'leave-balance-reset',
+        'attachment-cleanup',
+      ]);
     } finally {
       socket.disconnect();
       await worker.close();
@@ -262,7 +294,11 @@ describe('the queue (Redis + worker)', () => {
     const url = `http://localhost:${(server.address() as AddressInfo).port}`;
     const connect = (user: U) =>
       new Promise<Socket>((resolve, reject) => {
-        const s = connectClient(url, { auth: { token: signAccessToken({ sub: user.id, role: user.role }) }, transports: ['websocket'], reconnection: false });
+        const s = connectClient(url, {
+          auth: { token: signAccessToken({ sub: user.id, role: user.role }) },
+          transports: ['websocket'],
+          reconnection: false,
+        });
         s.once('connect', () => resolve(s));
         s.once('connect_error', reject);
       });

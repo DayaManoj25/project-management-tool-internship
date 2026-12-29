@@ -47,7 +47,11 @@ export function registerNotificationSubscribers() {
   subscribe('task.assigned', async ({ actorId, assigneeId, task }) => {
     if (assigneeId === actorId) return; // assigned yourself: no news
     await save([
-      { userId: assigneeId, type: 'task.assigned', payload: { taskId: task.id, projectId: task.projectId, title: task.title, actor: await actorSummary(actorId) } },
+      {
+        userId: assigneeId,
+        type: 'task.assigned',
+        payload: { taskId: task.id, projectId: task.projectId, title: task.title, actor: await actorSummary(actorId) },
+      },
     ]);
   });
 
@@ -82,7 +86,14 @@ export function registerNotificationSubscribers() {
       {
         userId: managerId,
         type: 'leave.requested',
-        payload: { requestId: request.id, leaveType: request.leaveType, startDate: request.startDate.toISOString(), endDate: request.endDate.toISOString(), days: request.days, actor: await actorSummary(actorId) },
+        payload: {
+          requestId: request.id,
+          leaveType: request.leaveType,
+          startDate: request.startDate.toISOString(),
+          endDate: request.endDate.toISOString(),
+          days: request.days,
+          actor: await actorSummary(actorId),
+        },
       },
     ]);
   });
@@ -108,7 +119,10 @@ export function registerNotificationSubscribers() {
 
 // ---- API ----
 
-export async function listNotifications(user: AuthUser, { unreadOnly, page, pageSize }: { unreadOnly: boolean; page: number; pageSize: number }) {
+export async function listNotifications(
+  user: AuthUser,
+  { unreadOnly, page, pageSize }: { unreadOnly: boolean; page: number; pageSize: number },
+) {
   const where: Prisma.NotificationWhereInput = { userId: user.id, ...(unreadOnly && { read: false }) };
   const [notifications, total, unreadCount] = await prisma.$transaction(
     [

@@ -193,19 +193,13 @@ describe('two people dropping cards into the same gap at the same time', () => {
 
       // Both want "right after A". Without serializable isolation both would
       // compute 1500 and the two cards would tie.
-      const results = await Promise.allSettled([
-        moveTask(maya, X.id, { afterTaskId: A.id }),
-        moveTask(leo, Y.id, { afterTaskId: A.id }),
-      ]);
+      const results = await Promise.allSettled([moveTask(maya, X.id, { afterTaskId: A.id }), moveTask(leo, Y.id, { afterTaskId: A.id })]);
 
       expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
       const order = await column(project.id, 'TODO');
       expect(order.slice(0, 1)).toEqual(['A']);
       expect(order.slice(1, 3).sort()).toEqual(['X', 'Y']); // both right below A, in some order
-      const [x, y] = await Promise.all([
-        prisma.task.findUnique({ where: { id: X.id } }),
-        prisma.task.findUnique({ where: { id: Y.id } }),
-      ]);
+      const [x, y] = await Promise.all([prisma.task.findUnique({ where: { id: X.id } }), prisma.task.findUnique({ where: { id: Y.id } })]);
       expect(x!.position).not.toBe(y!.position);
     }
   }, 60_000);

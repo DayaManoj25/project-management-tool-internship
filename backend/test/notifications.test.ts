@@ -33,7 +33,9 @@ async function seed() {
       members: { create: [{ userId: maya.id, projectRole: 'OWNER' }, { userId: leo.id }, { userId: priya.id }] },
     },
   });
-  const team = await prisma.team.create({ data: { name: 'T', leadId: maya.id, members: { create: { userId: maya.id, designation: 'Lead' } } } });
+  const team = await prisma.team.create({
+    data: { name: 'T', leadId: maya.id, members: { create: { userId: maya.id, designation: 'Lead' } } },
+  });
   await prisma.teamMember.create({ data: { userId: leo.id, teamId: team.id, designation: 'Dev', reportsToUserId: maya.id } });
   return { maya, leo, priya, zara, project };
 }
@@ -67,7 +69,10 @@ describe('which events notify whom', () => {
     expect(await notificationsOf(zara.id)).toEqual([]); // not a project member
     expect(await notificationsOf(maya.id)).toEqual([]); // mentioned herself
     expect(await notificationsOf(leo.id)).toEqual([
-      expect.objectContaining({ type: 'comment.on_your_task', payload: expect.objectContaining({ excerpt: '@priya and @zara and @maya: thoughts?' }) }),
+      expect.objectContaining({
+        type: 'comment.on_your_task',
+        payload: expect.objectContaining({ excerpt: '@priya and @zara and @maya: thoughts?' }),
+      }),
     ]);
 
     // Mentioning the assignee: ONE notification (the mention), not two
@@ -88,13 +93,21 @@ describe('which events notify whom', () => {
     expect(await notificationsOf(maya.id)).toEqual([
       expect.objectContaining({
         type: 'leave.requested',
-        payload: expect.objectContaining({ requestId: req.body.request.id, leaveType: 'Vacation', days: 2, actor: { id: leo.id, name: 'Leo Dev' } }),
+        payload: expect.objectContaining({
+          requestId: req.body.request.id,
+          leaveType: 'Vacation',
+          days: 2,
+          actor: { id: leo.id, name: 'Leo Dev' },
+        }),
       }),
     ]);
 
     await as(maya).post(`/api/v1/leave-requests/${req.body.request.id}/reject`, { note: 'Release week' });
     expect(await notificationsOf(leo.id)).toEqual([
-      expect.objectContaining({ type: 'leave.rejected', payload: expect.objectContaining({ note: 'Release week', actor: { id: maya.id, name: 'Maya Manager' } }) }),
+      expect.objectContaining({
+        type: 'leave.rejected',
+        payload: expect.objectContaining({ note: 'Release week', actor: { id: maya.id, name: 'Maya Manager' } }),
+      }),
     ]);
   });
 });

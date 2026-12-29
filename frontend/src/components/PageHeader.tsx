@@ -16,5 +16,4 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 // Shared button looks
 export const primaryButton =
   'inline-flex items-center gap-2 rounded-xl bg-accent-bg px-4 py-2 text-sm font-medium text-white hover:bg-accent-bg-hover disabled:opacity-60'
-export const ghostButton =
-  'inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-ink'
+export const ghostButton = 'inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-ink'

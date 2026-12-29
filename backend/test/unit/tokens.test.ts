@@ -1,10 +1,5 @@
 import jwt from 'jsonwebtoken';
-import {
-  generateRefreshToken,
-  hashRefreshToken,
-  signAccessToken,
-  verifyAccessToken,
-} from '../../src/modules/auth/tokens';
+import { generateRefreshToken, hashRefreshToken, signAccessToken, verifyAccessToken } from '../../src/modules/auth/tokens';
 
 // UNIT tests: test one small piece of code in isolation (no HTTP, no database).
 

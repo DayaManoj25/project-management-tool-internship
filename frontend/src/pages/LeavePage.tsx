@@ -25,7 +25,8 @@ export function LeavePage() {
   // Shown as a count on the "Approvals" tab
   const inbox = useQuery({
     queryKey: ['leave-requests', 'team', 'PENDING'],
-    queryFn: ({ signal }) => api<{ requests: LeaveRequest[]; total: number }>('/leave-requests?view=team&status=PENDING&pageSize=100', { signal }),
+    queryFn: ({ signal }) =>
+      api<{ requests: LeaveRequest[]; total: number }>('/leave-requests?view=team&status=PENDING&pageSize=100', { signal }),
   })
 
   return (
@@ -34,7 +35,14 @@ export function LeavePage() {
         title="Leave"
         subtitle="Your time off, and requests waiting for your decision"
         actions={
-          <button type="button" className={primaryButton} onClick={() => { setTab('mine'); setFormOpen(true) }}>
+          <button
+            type="button"
+            className={primaryButton}
+            onClick={() => {
+              setTab('mine')
+              setFormOpen(true)
+            }}
+          >
             <CalendarPlus size={16} aria-hidden /> Request leave
           </button>
         }
@@ -107,31 +115,31 @@ function Balances() {
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
-      {data.balances.map((b) => (
-        <div key={b.leaveType.id} role="group" aria-label={`${b.leaveType.name} balance`} className={card}>
-          <div className="text-sm text-muted">
-            {b.leaveType.name} · {b.year}
+        {data.balances.map((b) => (
+          <div key={b.leaveType.id} role="group" aria-label={`${b.leaveType.name} balance`} className={card}>
+            <div className="text-sm text-muted">
+              {b.leaveType.name} · {b.year}
+            </div>
+            <div className="mt-2 text-3xl font-semibold tabular-nums">
+              {b.available} <span className="text-base font-normal text-muted">days left</span>
+            </div>
+            {/* used (solid) + pending (light) out of the total */}
+            <div
+              role="meter"
+              aria-label={`${b.leaveType.name}: ${b.used} used and ${b.pending} pending of ${b.total}`}
+              aria-valuemin={0}
+              aria-valuemax={b.total}
+              aria-valuenow={b.used + b.pending}
+              className="mt-3 flex h-2 overflow-hidden rounded-full bg-surface-2"
+            >
+              <div className="h-full bg-accent-bg" style={{ width: `${(b.used / Math.max(b.total, 1)) * 100}%` }} />
+              <div className="h-full bg-accent-bg/40" style={{ width: `${(b.pending / Math.max(b.total, 1)) * 100}%` }} />
+            </div>
+            <div className="mt-2 text-xs text-muted">
+              {b.used} used · {b.pending} pending · {b.total} total
+            </div>
           </div>
-          <div className="mt-2 text-3xl font-semibold tabular-nums">
-            {b.available} <span className="text-base font-normal text-muted">days left</span>
-          </div>
-          {/* used (solid) + pending (light) out of the total */}
-          <div
-            role="meter"
-            aria-label={`${b.leaveType.name}: ${b.used} used and ${b.pending} pending of ${b.total}`}
-            aria-valuemin={0}
-            aria-valuemax={b.total}
-            aria-valuenow={b.used + b.pending}
-            className="mt-3 flex h-2 overflow-hidden rounded-full bg-surface-2"
-          >
-            <div className="h-full bg-accent-bg" style={{ width: `${(b.used / Math.max(b.total, 1)) * 100}%` }} />
-            <div className="h-full bg-accent-bg/40" style={{ width: `${(b.pending / Math.max(b.total, 1)) * 100}%` }} />
-          </div>
-          <div className="mt-2 text-xs text-muted">
-            {b.used} used · {b.pending} pending · {b.total} total
-          </div>
-        </div>
-      ))}
+        ))}
       </div>
     </section>
   )
@@ -150,7 +158,10 @@ function RequestForm({ onDone }: { onDone: () => void }) {
 
   const apply = useMutation({
     mutationFn: () =>
-      api('/leave-requests', { method: 'POST', body: { leaveTypeId: Number(leaveTypeId), startDate, endDate, reason: reason || undefined } }),
+      api('/leave-requests', {
+        method: 'POST',
+        body: { leaveTypeId: Number(leaveTypeId), startDate, endDate, reason: reason || undefined },
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
       void queryClient.invalidateQueries({ queryKey: ['leave-balances'] })
@@ -197,7 +208,13 @@ function RequestForm({ onDone }: { onDone: () => void }) {
       </div>
       <label className="block text-sm">
         <span className="font-medium">Reason (optional)</span>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="e.g. Family trip" className={field} />
+        <input
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          maxLength={500}
+          placeholder="e.g. Family trip"
+          className={field}
+        />
       </label>
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted" aria-live="polite">

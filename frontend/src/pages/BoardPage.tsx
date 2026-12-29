@@ -70,7 +70,12 @@ export function BoardPage() {
   if (!validId || notFound) return <NotFoundPage what="project" />
 
   const error = project.error ?? tasks.error
-  if (error) return <p role="alert" className="p-6 text-danger">Could not load the board: {error.message}</p>
+  if (error)
+    return (
+      <p role="alert" className="p-6 text-danger">
+        Could not load the board: {error.message}
+      </p>
+    )
   // Checking the data itself (not isPending) lets TypeScript know both are loaded below
   if (!project.data || !tasks.data) return <p className="p-6 text-muted">Loading board…</p>
 

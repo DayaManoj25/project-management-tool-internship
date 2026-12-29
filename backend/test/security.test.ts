@@ -108,10 +108,12 @@ describe('authenticate', () => {
 });
 
 describe('requireRole', () => {
-  const as = (role: 'ADMIN' | 'MANAGER' | 'MEMBER'): express.RequestHandler => (req, _res, next) => {
-    req.user = { id: 1, role };
-    next();
-  };
+  const as =
+    (role: 'ADMIN' | 'MANAGER' | 'MEMBER'): express.RequestHandler =>
+    (req, _res, next) => {
+      req.user = { id: 1, role };
+      next();
+    };
 
   it('returns 403 FORBIDDEN for a logged-in user without the required role', async () => {
     const res = await request(appWith(as('MEMBER'), requireRole('ADMIN'))).get('/whoami');

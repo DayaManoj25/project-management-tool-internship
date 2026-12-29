@@ -97,7 +97,9 @@ describe('history and retries', () => {
       await resetDatabase();
       const { maya, leo, projectId } = await seed();
       const make = (title: string, status: string) =>
-        as(maya).post(`/api/v1/projects/${projectId}/tasks`, { title, status }).then((r) => r.body.task.id as number);
+        as(maya)
+          .post(`/api/v1/projects/${projectId}/tasks`, { title, status })
+          .then((r) => r.body.task.id as number);
       const anchor = await make('Anchor', 'DONE');
       const x = await make('X', 'TODO');
       const y = await make('Y', 'TODO');
@@ -152,8 +154,12 @@ describe('who can read activity', () => {
   it('GET /activity: everything in my projects (admins: all), paginated', async () => {
     const { admin, maya, zara, projectId } = await seed();
     const otherWs = await prisma.workspace.create({ data: { name: 'Other', ownerId: zara.id } });
-    const other = await prisma.project.create({ data: { name: 'Secret', workspaceId: otherWs.id, members: { create: { userId: zara.id, projectRole: 'OWNER' } } } });
-    await prisma.activityLog.create({ data: { actorId: zara.id, action: 'project.created', entityType: 'project', entityId: other.id, projectId: other.id } });
+    const other = await prisma.project.create({
+      data: { name: 'Secret', workspaceId: otherWs.id, members: { create: { userId: zara.id, projectRole: 'OWNER' } } },
+    });
+    await prisma.activityLog.create({
+      data: { actorId: zara.id, action: 'project.created', entityType: 'project', entityId: other.id, projectId: other.id },
+    });
 
     const mine = await as(maya).get('/api/v1/activity');
     expect(mine.body.activity.every((a: { projectId: number }) => a.projectId === projectId)).toBe(true);
@@ -203,7 +209,9 @@ describe('event bus', () => {
       });
 
       // Leo reports to Maya; he applies, she approves
-      const team = await prisma.team.create({ data: { name: 'T', leadId: maya.id, members: { create: { userId: maya.id, designation: 'Lead' } } } });
+      const team = await prisma.team.create({
+        data: { name: 'T', leadId: maya.id, members: { create: { userId: maya.id, designation: 'Lead' } } },
+      });
       await prisma.teamMember.create({ data: { userId: leo.id, teamId: team.id, designation: 'Dev', reportsToUserId: maya.id } });
       const type = await prisma.leaveType.create({ data: { name: 'Vacation', yearlyAllowance: 20 } });
       const req = await as(leo).post('/api/v1/leave-requests', { leaveTypeId: type.id, startDate: '2030-03-04', endDate: '2030-03-05' });

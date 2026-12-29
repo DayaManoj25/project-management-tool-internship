@@ -84,7 +84,14 @@ export async function createProject(user: AuthUser, { workspaceId, name, descrip
       },
       select: projectDetailFields,
     });
-    await logActivity(tx, { actorId: user.id, action: 'project.created', entityType: 'project', entityId: created.id, projectId: created.id, metadata: { name } });
+    await logActivity(tx, {
+      actorId: user.id,
+      action: 'project.created',
+      entityType: 'project',
+      entityId: created.id,
+      projectId: created.id,
+      metadata: { name },
+    });
     return created;
   });
   return withMyRole(user, project);
@@ -106,7 +113,8 @@ export async function updateProject(user: AuthUser, id: number, data: UpdateProj
     // History: archive/un-archive as their own entries, other edits as "updated"
     const log = (action: 'project.updated' | 'project.archived' | 'project.unarchived', metadata: Prisma.InputJsonObject) =>
       logActivity(tx, { actorId: user.id, action, entityType: 'project', entityId: id, projectId: id, metadata });
-    if (data.status && data.status !== status) await log(data.status === 'ARCHIVED' ? 'project.archived' : 'project.unarchived', { name: updated.name });
+    if (data.status && data.status !== status)
+      await log(data.status === 'ARCHIVED' ? 'project.archived' : 'project.unarchived', { name: updated.name });
     const changes: Record<string, Prisma.InputJsonValue> = {};
     if (data.name !== undefined && data.name !== before.name) changes.name = { from: before.name, to: data.name };
     if (data.description !== undefined && (data.description ?? null) !== before.description) changes.description = { changed: true };

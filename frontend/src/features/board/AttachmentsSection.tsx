@@ -27,7 +27,17 @@ async function download(taskId: number, attachment: Attachment) {
   setTimeout(() => URL.revokeObjectURL(url), 1000) // free the memory once the download started
 }
 
-export function AttachmentsSection({ taskId, projectId, members, readOnly }: { taskId: number; projectId: number; members: ProjectMember[]; readOnly: boolean }) {
+export function AttachmentsSection({
+  taskId,
+  projectId,
+  members,
+  readOnly,
+}: {
+  taskId: number
+  projectId: number
+  members: ProjectMember[]
+  readOnly: boolean
+}) {
   const queryClient = useQueryClient()
   const { state } = useAuth()
   const me = state.status === 'authenticated' ? state.user : null

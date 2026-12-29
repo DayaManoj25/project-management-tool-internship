@@ -57,9 +57,7 @@ describe('GET /api/v1/users', () => {
 
   it('rejects invalid query values with 400', async () => {
     const { member } = await seedUsers();
-    const res = await request(app)
-      .get('/api/v1/users?pageSize=1000&role=KING')
-      .set('Authorization', authHeader(member));
+    const res = await request(app).get('/api/v1/users?pageSize=1000&role=KING').set('Authorization', authHeader(member));
     expect(res.status).toBe(400);
     expect(res.body.error.details.map((d: { field: string }) => d.field).sort()).toEqual(['pageSize', 'role']);
   });
@@ -103,10 +101,7 @@ describe('PATCH /api/v1/users/:id/role', () => {
   it.each(['MEMBER', 'MANAGER'] as const)('returns 403 for a %s (only admins change roles)', async (role) => {
     const { admin, manager, member } = await seedUsers();
     const actor = role === 'MEMBER' ? member : manager;
-    const res = await request(app)
-      .patch(`/api/v1/users/${admin.id}/role`)
-      .set('Authorization', authHeader(actor))
-      .send({ role: 'MEMBER' });
+    const res = await request(app).patch(`/api/v1/users/${admin.id}/role`).set('Authorization', authHeader(actor)).send({ role: 'MEMBER' });
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
@@ -136,10 +131,7 @@ describe('PATCH /api/v1/users/:id/role', () => {
 
   it('does not let an admin change their own role (no accidental lock-out)', async () => {
     const { admin } = await seedUsers();
-    const res = await request(app)
-      .patch(`/api/v1/users/${admin.id}/role`)
-      .set('Authorization', authHeader(admin))
-      .send({ role: 'MEMBER' });
+    const res = await request(app).patch(`/api/v1/users/${admin.id}/role`).set('Authorization', authHeader(admin)).send({ role: 'MEMBER' });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('CANNOT_CHANGE_OWN_ROLE');
   });
@@ -171,10 +163,7 @@ describe('PATCH /api/v1/users/:id/role', () => {
       .expect(200);
 
     // Same (still unexpired) token, but the role is read fresh from the DB
-    const res = await request(app)
-      .patch(`/api/v1/users/${member.id}/role`)
-      .set('Authorization', oldToken)
-      .send({ role: 'ADMIN' });
+    const res = await request(app).patch(`/api/v1/users/${member.id}/role`).set('Authorization', oldToken).send({ role: 'ADMIN' });
     expect(res.status).toBe(403);
   });
 

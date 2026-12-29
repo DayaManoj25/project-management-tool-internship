@@ -56,7 +56,12 @@ const activityFields = {
 async function listActivity(where: Prisma.ActivityLogWhereInput, page: number, pageSize: number) {
   const [activity, total] = await prisma.$transaction(
     [
-      prisma.activityLog.findMany({ where, select: activityFields, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...pageToSkipTake(page, pageSize) }),
+      prisma.activityLog.findMany({
+        where,
+        select: activityFields,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageToSkipTake(page, pageSize),
+      }),
       prisma.activityLog.count({ where }),
     ],
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },

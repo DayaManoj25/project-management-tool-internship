@@ -149,8 +149,8 @@ export function TaskPanel({
           <div role="status" className="flex gap-2 rounded-xl bg-warn-soft px-3 py-2.5 text-sm text-warn">
             <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
             <span>
-              {assigneeName ?? 'This person'} is on leave {leave.map((l) => formatDateRange(l.startDate, l.endDate)).join(', ')}, before
-              the due date. You can still assign the task.
+              {assigneeName ?? 'This person'} is on leave {leave.map((l) => formatDateRange(l.startDate, l.endDate)).join(', ')}, before the
+              due date. You can still assign the task.
             </span>
           </div>
         )}

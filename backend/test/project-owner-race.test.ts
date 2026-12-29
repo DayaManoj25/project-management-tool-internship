@@ -57,10 +57,7 @@ describe('two owners acting against each other at the same time', () => {
       await resetDatabase();
       const { a, b, project } = await twoOwners();
 
-      const results = await Promise.allSettled([
-        removeMember(a, project.id, b.id),
-        removeMember(b, project.id, a.id),
-      ]);
+      const results = await Promise.allSettled([removeMember(a, project.id, b.id), removeMember(b, project.id, a.id)]);
 
       expectOneWinner(results, 404);
       expect(await owners(project.id)).toBe(1);

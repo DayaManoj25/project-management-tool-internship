@@ -82,7 +82,7 @@ describe('GET /api/v1/teams/:id/board', () => {
 describe('GET /api/v1/users/:id/tasks', () => {
   const titles = (body: { tasks: { title: string }[] }) => body.tasks.map((t) => t.title);
 
-  it("shows only tasks in projects the viewer is a member of", async () => {
+  it('shows only tasks in projects the viewer is a member of', async () => {
     const { hana, leo, priya } = await seed();
     // Hana is in both active projects: sees everything active, unfinished first
     expect(titles((await get(hana, `/api/v1/users/${leo.id}/tasks`)).body)).toEqual([

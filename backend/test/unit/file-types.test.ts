@@ -41,6 +41,8 @@ describe('cleanFilename', () => {
 
 describe('contentDisposition', () => {
   it('always downloads, with the real name in UTF-8 and a safe ASCII fallback', () => {
-    expect(contentDisposition('Résumé "final".pdf')).toBe(`attachment; filename="R_sum_ _final_.pdf"; filename*=UTF-8''R%C3%A9sum%C3%A9%20%22final%22.pdf`);
+    expect(contentDisposition('Résumé "final".pdf')).toBe(
+      `attachment; filename="R_sum_ _final_.pdf"; filename*=UTF-8''R%C3%A9sum%C3%A9%20%22final%22.pdf`,
+    );
   });
 });

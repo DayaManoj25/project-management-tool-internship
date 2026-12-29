@@ -17,8 +17,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const today = startOfTodayUtc();
 const daysFromToday = (n: number) => new Date(today.getTime() + n * DAY);
 
-const getDashboard = (user: { id: number; role: Role }) =>
-  request(app).get('/api/v1/dashboard').set('Authorization', authHeader(user));
+const getDashboard = (user: { id: number; role: Role }) => request(app).get('/api/v1/dashboard').set('Authorization', authHeader(user));
 
 // "Website" (Leo + Maya), "Mobile" (Maya only), "Old" (archived, Leo + Maya)
 async function seedWorld() {

@@ -6,7 +6,10 @@ import { parseOrThrow } from '../../middleware/validate';
 import { listNotifications, markAllRead, markRead } from './notifications.service';
 
 const listQuery = z.object({
-  unreadOnly: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   ...paginationFields,
 });
 

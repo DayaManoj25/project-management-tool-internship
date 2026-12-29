@@ -56,12 +56,7 @@ export async function endOfColumn(tx: Tx, column: ColumnKey) {
 // The cards that will be directly above and below the moved card.
 // `after` = the card it is dropped after (null = top of the column).
 // The moving card itself is ignored: it is leaving its old spot.
-export async function findNeighbours(
-  tx: Tx,
-  column: ColumnKey,
-  movingId: number,
-  after: { id: number; position: number } | null,
-) {
+export async function findNeighbours(tx: Tx, column: ColumnKey, movingId: number, after: { id: number; position: number } | null) {
   const next = await tx.task.findFirst({
     where: {
       ...columnWhere(column),

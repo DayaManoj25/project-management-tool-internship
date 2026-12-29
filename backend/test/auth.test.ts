@@ -48,9 +48,7 @@ describe('POST /api/v1/auth/register', () => {
   });
 
   it('returns 400 with field-level details for invalid input', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({ name: '', email: 'not-an-email', password: 'short' });
+    const res = await request(app).post('/api/v1/auth/register').send({ name: '', email: 'not-an-email', password: 'short' });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
@@ -71,9 +69,7 @@ describe('POST /api/v1/auth/login', () => {
   beforeEach(() => createUser({ email: 'leo@teamflow.example' }));
 
   it('logs in with correct credentials (email is case-insensitive)', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/login')
-      .send({ email: ' LEO@teamflow.example ', password: TEST_PASSWORD });
+    const res = await request(app).post('/api/v1/auth/login').send({ email: ' LEO@teamflow.example ', password: TEST_PASSWORD });
 
     expect(res.status).toBe(200);
     expect(res.body.user.email).toBe('leo@teamflow.example');
@@ -81,9 +77,7 @@ describe('POST /api/v1/auth/login', () => {
   });
 
   it('returns the SAME generic error for a wrong password and an unknown email', async () => {
-    const wrongPassword = await request(app)
-      .post('/api/v1/auth/login')
-      .send({ email: 'leo@teamflow.example', password: 'WrongPassword1' });
+    const wrongPassword = await request(app).post('/api/v1/auth/login').send({ email: 'leo@teamflow.example', password: 'WrongPassword1' });
     const unknownEmail = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'nobody@teamflow.example', password: 'WrongPassword1' });
@@ -94,10 +88,7 @@ describe('POST /api/v1/auth/login', () => {
   });
 
   it('returns 400 for malformed JSON', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/login')
-      .set('Content-Type', 'application/json')
-      .send('{"email": ');
+    const res = await request(app).post('/api/v1/auth/login').set('Content-Type', 'application/json').send('{"email": ');
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_JSON');
@@ -107,9 +98,7 @@ describe('POST /api/v1/auth/login', () => {
 describe('GET /api/v1/auth/me', () => {
   it('returns the current user for a valid access token', async () => {
     await createUser({ email: 'me@teamflow.example', name: 'Me Myself' });
-    const login = await request(app)
-      .post('/api/v1/auth/login')
-      .send({ email: 'me@teamflow.example', password: TEST_PASSWORD });
+    const login = await request(app).post('/api/v1/auth/login').send({ email: 'me@teamflow.example', password: TEST_PASSWORD });
 
     const res = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${login.body.accessToken}`);
 
@@ -132,9 +121,7 @@ describe('GET /api/v1/auth/me', () => {
 describe('refresh token flow', () => {
   async function loginAndGetCookie() {
     await createUser({ email: 'sam@teamflow.example' });
-    const res = await request(app)
-      .post('/api/v1/auth/login')
-      .send({ email: 'sam@teamflow.example', password: TEST_PASSWORD });
+    const res = await request(app).post('/api/v1/auth/login').send({ email: 'sam@teamflow.example', password: TEST_PASSWORD });
     return getRefreshCookie(res.headers['set-cookie'])!;
   }
 
@@ -194,9 +181,7 @@ describe('refresh token flow', () => {
 describe('POST /api/v1/auth/logout', () => {
   it('revokes the refresh token so it can no longer be used', async () => {
     await createUser({ email: 'hana@teamflow.example' });
-    const login = await request(app)
-      .post('/api/v1/auth/login')
-      .send({ email: 'hana@teamflow.example', password: TEST_PASSWORD });
+    const login = await request(app).post('/api/v1/auth/login').send({ email: 'hana@teamflow.example', password: TEST_PASSWORD });
     const cookie = getRefreshCookie(login.headers['set-cookie'])!;
 
     const logout = await request(app).post('/api/v1/auth/logout').set('Cookie', `refresh_token=${cookie}`);
@@ -210,8 +195,7 @@ describe('POST /api/v1/auth/logout', () => {
 describe('rate limiting', () => {
   it('blocks login attempts after the limit with 429', async () => {
     const limitedApp = createApp({ authRateLimitMax: 3 });
-    const attempt = () =>
-      request(limitedApp).post('/api/v1/auth/login').send({ email: 'x@teamflow.example', password: 'wrong' });
+    const attempt = () => request(limitedApp).post('/api/v1/auth/login').send({ email: 'x@teamflow.example', password: 'wrong' });
 
     for (let i = 0; i < 3; i++) {
       expect((await attempt()).status).toBe(401);

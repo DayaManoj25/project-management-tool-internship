@@ -57,20 +57,41 @@ const USERS = [
 ] as const;
 
 const TASK_TITLES = [
-  'Design login page', 'Set up CI pipeline', 'Write API docs', 'Fix navbar overflow on mobile',
-  'Add password reset flow', 'Create onboarding checklist', 'Optimize image loading',
-  'Review accessibility issues', 'Add dark mode', 'Write unit tests for auth',
-  'Refactor settings page', 'Prepare sprint demo', 'Update dependencies',
-  'Add search to task list', 'Improve error messages', 'Set up error monitoring',
-  'Draft release notes', 'Plan user interviews', 'Create landing page copy',
-  'Schedule social posts', 'Design email template', 'Analyse signup funnel',
-  'Fix date picker timezone bug', 'Add CSV export', 'Clean up unused CSS',
+  'Design login page',
+  'Set up CI pipeline',
+  'Write API docs',
+  'Fix navbar overflow on mobile',
+  'Add password reset flow',
+  'Create onboarding checklist',
+  'Optimize image loading',
+  'Review accessibility issues',
+  'Add dark mode',
+  'Write unit tests for auth',
+  'Refactor settings page',
+  'Prepare sprint demo',
+  'Update dependencies',
+  'Add search to task list',
+  'Improve error messages',
+  'Set up error monitoring',
+  'Draft release notes',
+  'Plan user interviews',
+  'Create landing page copy',
+  'Schedule social posts',
+  'Design email template',
+  'Analyse signup funnel',
+  'Fix date picker timezone bug',
+  'Add CSV export',
+  'Clean up unused CSS',
 ] as const;
 
 const COMMENTS = [
-  'Started working on this today.', 'Can you take a look when you have time?',
-  'Blocked until the API is ready.', 'Looks good to me!', 'Moved this to review.',
-  'Found an edge case, fixing it now.', 'Let\'s discuss this in standup.',
+  'Started working on this today.',
+  'Can you take a look when you have time?',
+  'Blocked until the API is ready.',
+  'Looks good to me!',
+  'Moved this to review.',
+  'Found an edge case, fixing it now.',
+  "Let's discuss this in standup.",
 ] as const;
 
 async function resetDatabase() {
@@ -140,10 +161,42 @@ async function main() {
 
   // --- Projects with members and tasks ------------------------------------
   const projectSpecs = [
-    { ws: engineering, name: 'Website Redesign', description: 'New marketing site and design system.', owner: maya, team: engineeringTeam.slice(0, 4), taskCount: 14, archived: false },
-    { ws: engineering, name: 'Mobile App', description: 'First version of the TeamFlow mobile app.', owner: maya, team: engineeringTeam.slice(2, 6), taskCount: 12, archived: false },
-    { ws: engineering, name: 'Legacy Cleanup', description: 'Old internal tools (archived).', owner: maya, team: engineeringTeam.slice(0, 2), taskCount: 4, archived: true },
-    { ws: marketing, name: 'Product Launch Campaign', description: 'Q1 launch: content, ads and emails.', owner: omar, team: marketingTeam, taskCount: 10, archived: false },
+    {
+      ws: engineering,
+      name: 'Website Redesign',
+      description: 'New marketing site and design system.',
+      owner: maya,
+      team: engineeringTeam.slice(0, 4),
+      taskCount: 14,
+      archived: false,
+    },
+    {
+      ws: engineering,
+      name: 'Mobile App',
+      description: 'First version of the TeamFlow mobile app.',
+      owner: maya,
+      team: engineeringTeam.slice(2, 6),
+      taskCount: 12,
+      archived: false,
+    },
+    {
+      ws: engineering,
+      name: 'Legacy Cleanup',
+      description: 'Old internal tools (archived).',
+      owner: maya,
+      team: engineeringTeam.slice(0, 2),
+      taskCount: 4,
+      archived: true,
+    },
+    {
+      ws: marketing,
+      name: 'Product Launch Campaign',
+      description: 'Q1 launch: content, ads and emails.',
+      owner: omar,
+      team: marketingTeam,
+      taskCount: 10,
+      archived: false,
+    },
   ];
 
   const statuses = [TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.IN_REVIEW, TaskStatus.DONE];
@@ -170,7 +223,15 @@ async function main() {
     // Timestamps are spread over the past days so the demo feed looks real.
     const hoursAgo = (h: number) => new Date(Date.now() - h * 60 * 60 * 1000);
     const history: Prisma.ActivityLogCreateManyInput[] = [
-      { actorId: spec.owner.id, action: 'project.created', entityType: 'project', entityId: project.id, projectId: project.id, metadata: { name: spec.name }, createdAt: hoursAgo(240) },
+      {
+        actorId: spec.owner.id,
+        action: 'project.created',
+        entityType: 'project',
+        entityId: project.id,
+        projectId: project.id,
+        metadata: { name: spec.name },
+        createdAt: hoursAgo(240),
+      },
       ...spec.team.map((m, i) => ({
         actorId: spec.owner.id,
         action: 'member.added',
@@ -265,13 +326,24 @@ async function main() {
   const [noah, ines, ravi] = marketingTeam;
 
   // A team with its lead, then the other members; `reportsTo` is a user id
-  async function createTeam(name: string, lead: { id: number }, leadDesignation: string, leadReportsTo: number | null,
-    members: { user: { id: number }; designation: string; reportsTo: number }[]) {
+  async function createTeam(
+    name: string,
+    lead: { id: number },
+    leadDesignation: string,
+    leadReportsTo: number | null,
+    members: { user: { id: number }; designation: string; reportsTo: number }[],
+  ) {
     const team = await prisma.team.create({
-      data: { name, leadId: lead.id, members: { create: { userId: lead.id, designation: leadDesignation, reportsToUserId: leadReportsTo } } },
+      data: {
+        name,
+        leadId: lead.id,
+        members: { create: { userId: lead.id, designation: leadDesignation, reportsToUserId: leadReportsTo } },
+      },
     });
     for (const m of members) {
-      await prisma.teamMember.create({ data: { teamId: team.id, userId: m.user.id, designation: m.designation, reportsToUserId: m.reportsTo } });
+      await prisma.teamMember.create({
+        data: { teamId: team.id, userId: m.user.id, designation: m.designation, reportsToUserId: m.reportsTo },
+      });
     }
   }
 
@@ -320,7 +392,7 @@ async function main() {
   ) {
     let s0 = start;
     let end = start;
-    for (let left = workdays - 1; left > 0; ) {
+    for (let left = workdays - 1; left > 0;) {
       end = new Date(end.getTime() + DAY);
       if (end.getUTCDay() !== 0 && end.getUTCDay() !== 6) left--;
     }

@@ -17,10 +17,7 @@ export async function listUsers({ search, role, page, pageSize }: ListUsersQuery
     ...(role && { role }),
     ...(search && {
       // case-insensitive "contains" on name OR email (SQL: ILIKE '%maya%')
-      OR: [
-        { name: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-      ],
+      OR: [{ name: { contains: search, mode: 'insensitive' } }, { email: { contains: search, mode: 'insensitive' } }],
     }),
   };
 
@@ -31,13 +28,13 @@ export async function listUsers({ search, role, page, pageSize }: ListUsersQuery
   // (Postgres' default, READ COMMITTED, takes a fresh snapshot per statement.)
   const [users, total] = await prisma.$transaction(
     [
-    prisma.user.findMany({
-      where,
-      select: publicUserFields,
-      orderBy: [{ name: 'asc' }, { id: 'asc' }], // id breaks ties -> stable pages
-      ...pageToSkipTake(page, pageSize),
-    }),
-    prisma.user.count({ where }),
+      prisma.user.findMany({
+        where,
+        select: publicUserFields,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }], // id breaks ties -> stable pages
+        ...pageToSkipTake(page, pageSize),
+      }),
+      prisma.user.count({ where }),
     ],
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );

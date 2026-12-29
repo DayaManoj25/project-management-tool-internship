@@ -9,7 +9,17 @@ import type { ProjectMember, TaskComment } from '../../lib/types'
 
 // Comments on a task, oldest first. "@leo" mentions a project member (the
 // first part of their email) and sends them a notification.
-export function CommentsSection({ taskId, projectId, members, readOnly }: { taskId: number; projectId: number; members: ProjectMember[]; readOnly: boolean }) {
+export function CommentsSection({
+  taskId,
+  projectId,
+  members,
+  readOnly,
+}: {
+  taskId: number
+  projectId: number
+  members: ProjectMember[]
+  readOnly: boolean
+}) {
   const queryClient = useQueryClient()
   const { state } = useAuth()
   const me = state.status === 'authenticated' ? state.user : null
@@ -31,7 +41,10 @@ export function CommentsSection({ taskId, projectId, members, readOnly }: { task
       refresh()
     },
   })
-  const remove = useMutation({ mutationFn: (id: number) => api(`/tasks/${taskId}/comments/${id}`, { method: 'DELETE' }), onSuccess: refresh })
+  const remove = useMutation({
+    mutationFn: (id: number) => api(`/tasks/${taskId}/comments/${id}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  })
 
   function submit(event: FormEvent) {
     event.preventDefault()

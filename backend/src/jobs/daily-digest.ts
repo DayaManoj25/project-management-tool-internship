@@ -39,7 +39,10 @@ export async function runDailyDigest(now = new Date()) {
     WHERE t.assignee_id IS NOT NULL AND t.status <> 'DONE' AND p.status = 'ACTIVE'
     GROUP BY t.assignee_id
   `);
-  const onLeave = await usersOnLeave(rows.map((r) => r.userId), today);
+  const onLeave = await usersOnLeave(
+    rows.map((r) => r.userId),
+    today,
+  );
 
   const recipients = rows.filter((r) => r.overdue + r.dueToday + r.dueSoon > 0 && !onLeave.has(r.userId));
   const created = await createNotifications(

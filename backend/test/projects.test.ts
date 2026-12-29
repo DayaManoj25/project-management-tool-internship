@@ -36,7 +36,12 @@ async function seedWorld() {
     data: {
       name: 'Website',
       workspaceId: workspace.id,
-      members: { create: [{ userId: leo.id, projectRole: 'MEMBER' }, { userId: maya.id, projectRole: 'OWNER' }] },
+      members: {
+        create: [
+          { userId: leo.id, projectRole: 'MEMBER' },
+          { userId: maya.id, projectRole: 'OWNER' },
+        ],
+      },
     },
   });
   const secret = await prisma.project.create({

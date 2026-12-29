@@ -58,7 +58,6 @@ interface SocketData {
   tokenExpiresAt: number; // ms since epoch
 }
 
-
 // setTimeout can't wait longer than ~24.8 days (a 32-bit number of ms)
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -156,17 +155,19 @@ export function attachRealtime(httpServer: HttpServer, { forwardBusEvents = true
   });
 
   // Turn domain events (from the event bus) into socket messages
-  const unsubscribe = !forwardBusEvents ? [] : [
-    subscribe('project.changed', ({ actorId, projectId, taskId, kind, memberId }) => {
-      io.to(projectRoom(projectId)).emit('project:changed', { projectId, taskId, kind, actorId });
-      // A removed member gets this last message (their board then finds out it
-      // has no access any more) and is taken out of the room.
-      if (kind === 'member.removed' && memberId) io.in(userRoom(memberId)).socketsLeave(projectRoom(projectId));
-    }),
-    subscribe('notifications.changed', ({ userIds }) => {
-      if (userIds.length) io.to(userIds.map(userRoom)).emit('notifications:changed');
-    }),
-  ];
+  const unsubscribe = !forwardBusEvents
+    ? []
+    : [
+        subscribe('project.changed', ({ actorId, projectId, taskId, kind, memberId }) => {
+          io.to(projectRoom(projectId)).emit('project:changed', { projectId, taskId, kind, actorId });
+          // A removed member gets this last message (their board then finds out it
+          // has no access any more) and is taken out of the room.
+          if (kind === 'member.removed' && memberId) io.in(userRoom(memberId)).socketsLeave(projectRoom(projectId));
+        }),
+        subscribe('notifications.changed', ({ userIds }) => {
+          if (userIds.length) io.to(userIds.map(userRoom)).emit('notifications:changed');
+        }),
+      ];
 
   logger.info('Live updates (Socket.IO) ready');
 

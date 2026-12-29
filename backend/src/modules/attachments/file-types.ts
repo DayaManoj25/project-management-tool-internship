@@ -20,10 +20,12 @@ interface FileType {
   matches: (head: Buffer) => boolean;
 }
 
-const startsWith = (bytes: number[] | string, offset = 0) => (head: Buffer) => {
-  const expected = typeof bytes === 'string' ? Buffer.from(bytes, 'latin1') : Buffer.from(bytes);
-  return head.length >= offset + expected.length && head.subarray(offset, offset + expected.length).equals(expected);
-};
+const startsWith =
+  (bytes: number[] | string, offset = 0) =>
+  (head: Buffer) => {
+    const expected = typeof bytes === 'string' ? Buffer.from(bytes, 'latin1') : Buffer.from(bytes);
+    return head.length >= offset + expected.length && head.subarray(offset, offset + expected.length).equals(expected);
+  };
 
 // Plain text: no NUL bytes, and valid UTF-8. (stream: true tolerates a
 // multi-byte character cut in half at the end of the sample.)
@@ -73,10 +75,13 @@ export function detectFileType(filename: string, head: Buffer): { mime: string; 
 // random id. Still, clean it: keep only the last part of any path the browser
 // sent ("C:\fakepath\a.png", "../../a.png"), drop control characters, limit
 // the length while keeping the extension.
+// Control characters (newlines, NUL, escape...): matching them IS the point here
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
+
 export function cleanFilename(original: string): string {
   const base = original.split(/[/\\]/).pop() ?? '';
-  // eslint-disable-next-line no-control-regex
-  const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+  const cleaned = base.replace(CONTROL_CHARACTERS, '').replace(/\s+/g, ' ').trim();
   if (!cleaned || cleaned === '.' || cleaned === '..') return 'file';
   if (cleaned.length <= 200) return cleaned;
   const extension = extensionOf(cleaned);

@@ -26,7 +26,12 @@ async function seedWorld() {
     data: {
       name: 'Website',
       workspaceId: engineering.id,
-      members: { create: [{ userId: maya.id, projectRole: 'OWNER' }, { userId: leo.id, projectRole: 'MEMBER' }] },
+      members: {
+        create: [
+          { userId: maya.id, projectRole: 'OWNER' },
+          { userId: leo.id, projectRole: 'MEMBER' },
+        ],
+      },
     },
   });
   return { admin, maya, omar, leo, zara, engineering, marketing };
@@ -88,10 +93,7 @@ describe('GET /api/v1/workspaces/:id', () => {
 describe('POST /api/v1/workspaces', () => {
   it('lets a manager create a workspace that they own', async () => {
     const { maya } = await seedWorld();
-    const res = await request(app)
-      .post('/api/v1/workspaces')
-      .set('Authorization', authHeader(maya))
-      .send({ name: '  Design  ' });
+    const res = await request(app).post('/api/v1/workspaces').set('Authorization', authHeader(maya)).send({ name: '  Design  ' });
 
     expect(res.status).toBe(201);
     expect(res.body.workspace).toMatchObject({ name: 'Design', owner: { id: maya.id } }); // trimmed
@@ -119,10 +121,7 @@ describe('PATCH /api/v1/workspaces/:id', () => {
       [maya, 'Eng'],
       [admin, 'Engineering Dept'],
     ] as const) {
-      const res = await request(app)
-        .patch(`/api/v1/workspaces/${engineering.id}`)
-        .set('Authorization', authHeader(user))
-        .send({ name });
+      const res = await request(app).patch(`/api/v1/workspaces/${engineering.id}`).set('Authorization', authHeader(user)).send({ name });
       expect(res.status).toBe(200);
       expect(res.body.workspace.name).toBe(name);
     }

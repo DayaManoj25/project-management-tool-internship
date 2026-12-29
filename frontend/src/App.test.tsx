@@ -10,7 +10,18 @@ import { setAccessToken } from './lib/api'
 // machine's locale ("Dec 29" in en-US, "29 Dec" in en-IN), so tests must not hard-code it.
 import { formatDateRange, formatDueDate, todayIso } from './lib/format'
 import { ThemeProvider } from './theme/ThemeProvider'
-import type { Attachment, Dashboard, JobsOverview, LeaveRequest, OrgNode, ProjectDetail, ProjectListItem, Task, TeamBoard, User } from './lib/types'
+import type {
+  Attachment,
+  Dashboard,
+  JobsOverview,
+  LeaveRequest,
+  OrgNode,
+  ProjectDetail,
+  ProjectListItem,
+  Task,
+  TeamBoard,
+  User,
+} from './lib/types'
 import { fakeBackend, json } from './test/fake-backend'
 import { lastSocket } from './test/fake-socket'
 
@@ -274,7 +285,9 @@ describe('dashboard', () => {
     renderApp('/')
 
     await user.click(await screen.findByText('View as table'))
-    const rows = within(screen.getByRole('table')).getAllByRole('row').map((r) => r.textContent)
+    const rows = within(screen.getByRole('table'))
+      .getAllByRole('row')
+      .map((r) => r.textContent)
     expect(rows).toEqual(['StatusTasks', 'To do7', 'In progress1', 'In review3', 'Done3'])
     // the chart also describes itself for screen readers
     expect(screen.getByRole('img', { name: 'To do: 7, In progress: 1, In review: 3, Done: 3' })).toBeInTheDocument()
@@ -341,7 +354,17 @@ describe('teams', () => {
       'GET /teams/2/board': () => json(200, { board }),
       'GET /users/4/tasks': () =>
         json(200, {
-          tasks: [{ id: 1, title: 'Fix login bug', status: 'IN_PROGRESS', priority: 'HIGH', dueDate: null, parentTaskId: null, project: { id: 1, name: 'Website Redesign' } }],
+          tasks: [
+            {
+              id: 1,
+              title: 'Fix login bug',
+              status: 'IN_PROGRESS',
+              priority: 'HIGH',
+              dueDate: null,
+              parentTaskId: null,
+              project: { id: 1, name: 'Website Redesign' },
+            },
+          ],
         }),
     })
     renderApp('/teams/2')
@@ -372,7 +395,9 @@ describe('teams', () => {
       depth,
       reports,
     })
-    const roots = [node(1, 'Ava Admin', 'Head of Operations', [node(2, 'Maya Fernandes', 'Engineering Manager', [node(7, 'Hana Kimura', 'Team Lead')])])]
+    const roots = [
+      node(1, 'Ava Admin', 'Head of Operations', [node(2, 'Maya Fernandes', 'Engineering Manager', [node(7, 'Hana Kimura', 'Team Lead')])]),
+    ]
     fakeBackend({ ...session, 'GET /org-chart': () => json(200, { roots }) })
     renderApp('/org-chart')
 
@@ -430,7 +455,15 @@ describe('leave', () => {
       json(200, {
         requests: [
           request({ id: 1 }), // pending, future: can cancel
-          request({ id: 2, status: 'APPROVED', startDate: '2020-03-02T00:00:00.000Z', endDate: '2020-03-02T00:00:00.000Z', days: 1, decidedBy: hana, decisionNote: 'Enjoy' }), // already happened
+          request({
+            id: 2,
+            status: 'APPROVED',
+            startDate: '2020-03-02T00:00:00.000Z',
+            endDate: '2020-03-02T00:00:00.000Z',
+            days: 1,
+            decidedBy: hana,
+            decisionNote: 'Enjoy',
+          }), // already happened
         ],
       }),
     'GET /leave-requests?view=team&status=PENDING&pageSize=100': () => json(200, { requests: inbox, total: inbox.length }),
@@ -473,7 +506,10 @@ describe('leave', () => {
   it('lets a manager approve from the Approvals tab', async () => {
     const user = userEvent.setup()
     const priya = request({ id: 5, user: { id: 8, name: 'Priya Nair', avatarUrl: null }, reason: 'Family visit' })
-    const backend = fakeBackend({ ...leaveRoutes([priya]), 'POST /leave-requests/5/approve': () => json(200, { request: { ...priya, status: 'APPROVED' } }) })
+    const backend = fakeBackend({
+      ...leaveRoutes([priya]),
+      'POST /leave-requests/5/approve': () => json(200, { request: { ...priya, status: 'APPROVED' } }),
+    })
     renderApp('/leave')
 
     const tab = await screen.findByRole('tab', { name: /Approvals/ })
@@ -601,7 +637,13 @@ describe('notifications', () => {
     ...dashboardRoutes,
     'GET /users/4/tasks': () => json(200, { tasks: [] }),
   }
-  const notification = (id: number, type: string, payload: object, read = false) => ({ id, type, payload, read, createdAt: new Date().toISOString() })
+  const notification = (id: number, type: string, payload: object, read = false) => ({
+    id,
+    type,
+    payload,
+    read,
+    createdAt: new Date().toISOString(),
+  })
 
   it('shows the unread count, lists notifications and marks them all as read', async () => {
     const user = userEvent.setup()
@@ -611,7 +653,12 @@ describe('notifications', () => {
         json(200, {
           notifications: [
             notification(2, 'task.assigned', { taskId: 9, projectId: 1, title: 'Fix login', actor: { id: 2, name: 'Maya Fernandes' } }),
-            notification(1, 'comment.mention', { taskId: 9, projectId: 1, title: 'Fix login', excerpt: '@leo hi', actor: { id: 7, name: 'Hana Kimura' } }, true),
+            notification(
+              1,
+              'comment.mention',
+              { taskId: 9, projectId: 1, title: 'Fix login', excerpt: '@leo hi', actor: { id: 7, name: 'Hana Kimura' } },
+              true,
+            ),
           ],
           unreadCount: 1,
           page: 1,
@@ -685,7 +732,17 @@ describe('comments', () => {
       'GET /projects/1/tasks': () => json(200, { tasks: [card(1, 'Fix login bug', 'TODO')] }),
       'GET /tasks/1/activity?pageSize=20': () => json(200, emptyActivity),
       'GET /tasks/1/comments': () =>
-        json(200, { comments: [{ id: 1, taskId: 1, body: 'Looks good @leo', createdAt: new Date().toISOString(), user: { id: 8, name: 'Priya Nair', avatarUrl: null } }] }),
+        json(200, {
+          comments: [
+            {
+              id: 1,
+              taskId: 1,
+              body: 'Looks good @leo',
+              createdAt: new Date().toISOString(),
+              user: { id: 8, name: 'Priya Nair', avatarUrl: null },
+            },
+          ],
+        }),
       'POST /tasks/1/comments': () => json(201, { comment: { id: 2 } }),
     })
     renderApp('/projects/1?task=1') // deep link opens the task panel directly
@@ -792,7 +849,11 @@ describe('live updates', () => {
 
   it('gets a fresh token and reconnects when the server hangs up on an expired one, without looping', async () => {
     let refreshes = 0
-    const backend = fakeBackend({ ...session, ...projectRoutes, 'POST /auth/refresh': () => json(200, { accessToken: `token-${++refreshes}` }) })
+    const backend = fakeBackend({
+      ...session,
+      ...projectRoutes,
+      'POST /auth/refresh': () => json(200, { accessToken: `token-${++refreshes}` }),
+    })
     renderApp('/projects')
     await screen.findByText('Website Redesign')
     const socket = lastSocket()
@@ -833,11 +894,16 @@ describe('attachments', () => {
         json(200, {
           project: {
             ...website,
-            members: [{ userId: 4, projectRole: 'MEMBER', user: { id: 4, name: 'Leo Martins', avatarUrl: null, email: 'leo@teamflow.example' } }],
+            members: [
+              { userId: 4, projectRole: 'MEMBER', user: { id: 4, name: 'Leo Martins', avatarUrl: null, email: 'leo@teamflow.example' } },
+            ],
             _count: { tasks: 1 },
           },
         }),
-      'GET /projects/1/tasks': () => json(200, { tasks: [{ ...card(1, 'Fix login bug', 'TODO'), _count: { subtasks: 0, comments: 0, attachments: attachments.length } }] }),
+      'GET /projects/1/tasks': () =>
+        json(200, {
+          tasks: [{ ...card(1, 'Fix login bug', 'TODO'), _count: { subtasks: 0, comments: 0, attachments: attachments.length } }],
+        }),
       'GET /tasks/1/activity?pageSize=20': () => json(200, emptyActivity),
       'GET /tasks/1/comments': () => json(200, { comments: [] }),
       'GET /tasks/1/attachments': () => json(200, { attachments }),
@@ -886,7 +952,7 @@ describe('attachments', () => {
     const input = await within(panel).findByLabelText('Choose a file to attach')
 
     await user.upload(input, new File(['<script>'], 'page.html', { type: 'text/html' }))
-    expect(within(panel).getByRole('alert')).toHaveTextContent('“page.html” can\'t be attached')
+    expect(within(panel).getByRole('alert')).toHaveTextContent("“page.html” can't be attached")
 
     const big = new File(['x'], 'video.zip', { type: 'application/zip' })
     Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
@@ -905,7 +971,16 @@ describe('background jobs page', () => {
     ],
     counts: { waiting: 0, active: 0, delayed: 0, completed: 1, failed: 0 },
     recent: [
-      { id: '7', name: 'overdue-alerts', state: 'completed', attempts: 1, createdAt: new Date().toISOString(), finishedAt: new Date().toISOString(), result: { overdueTasks: 3, notified: 2 }, error: null },
+      {
+        id: '7',
+        name: 'overdue-alerts',
+        state: 'completed',
+        attempts: 1,
+        createdAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        result: { overdueTasks: 3, notified: 2 },
+        error: null,
+      },
     ],
   }
 
@@ -931,7 +1006,11 @@ describe('background jobs page', () => {
   })
 
   it('does not show the link to members', async () => {
-    fakeBackend({ 'POST /auth/refresh': () => json(200, { accessToken: 'token' }), 'GET /auth/me': () => json(200, { user: leo }), ...projectRoutes })
+    fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      ...projectRoutes,
+    })
     renderApp('/projects')
     await screen.findByText('Website Redesign')
     expect(screen.queryByRole('link', { name: 'Background jobs' })).not.toBeInTheDocument()

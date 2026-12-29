@@ -42,7 +42,7 @@ describe('assertProjectPermission', () => {
     });
   });
 
-  it('gives a non-member 404 (the project\'s existence is hidden)', async () => {
+  it("gives a non-member 404 (the project's existence is hidden)", async () => {
     const { outsider, project } = await setup();
     await expect(assertProjectPermission(outsider, project.id, 'project:view')).rejects.toMatchObject({
       statusCode: 404,

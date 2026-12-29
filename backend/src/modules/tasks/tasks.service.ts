@@ -162,7 +162,8 @@ async function describeChanges(tx: Tx, id: number, input: UpdateTaskInput) {
   if (input.description !== undefined && (input.description ?? null) !== before.description) changes.description = { changed: true };
   if (input.priority !== undefined && input.priority !== before.priority) changes.priority = { from: before.priority, to: input.priority };
   if (input.status !== undefined && input.status !== before.status) changes.status = { from: before.status, to: input.status };
-  if (input.dueDate !== undefined && day(input.dueDate) !== day(before.dueDate)) changes.dueDate = { from: day(before.dueDate), to: day(input.dueDate) };
+  if (input.dueDate !== undefined && day(input.dueDate) !== day(before.dueDate))
+    changes.dueDate = { from: day(before.dueDate), to: day(input.dueDate) };
   if (input.assigneeId !== undefined && (input.assigneeId ?? null) !== (before.assignee?.id ?? null)) {
     const to = input.assigneeId ? await tx.user.findUnique({ where: { id: input.assigneeId }, select: { id: true, name: true } }) : null;
     changes.assignee = { from: before.assignee, to };
@@ -297,7 +298,15 @@ export async function deleteTask(user: AuthUser, id: number) {
     const files = await tx.attachment.findMany({ where: { task: { OR: [{ id }, { parentTaskId: id }] } }, select: { storageKey: true } });
     await tx.task.delete({ where: { id } });
     // task_id has no foreign key, so this entry survives the deletion
-    await logActivity(tx, { actorId: user.id, action: 'task.deleted', entityType: 'task', entityId: id, projectId: task.projectId, taskId: id, metadata: { title } });
+    await logActivity(tx, {
+      actorId: user.id,
+      action: 'task.deleted',
+      entityType: 'task',
+      entityId: id,
+      projectId: task.projectId,
+      taskId: id,
+      metadata: { title },
+    });
     return { projectId: task.projectId, storageKeys: files.map((f) => f.storageKey) };
   });
   // After commit, delete the files right away (privacy: a deleted task's

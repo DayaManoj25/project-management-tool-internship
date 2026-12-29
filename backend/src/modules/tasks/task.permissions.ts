@@ -16,18 +16,10 @@ export type TaskAction = 'view' | 'write' | 'delete';
 // REPORTER RULE: whoever created a task may delete it, as long as they can
 // still work in the project. Owners and admins may delete any task.
 export function canDeleteTask(user: AuthUser, projectRole: ProjectRole | null, reporterId: number): boolean {
-  return (
-    canPerform(user, projectRole, 'task:delete') ||
-    (reporterId === user.id && canPerform(user, projectRole, 'task:write'))
-  );
+  return canPerform(user, projectRole, 'task:delete') || (reporterId === user.id && canPerform(user, projectRole, 'task:write'));
 }
 
-export async function assertTaskPermission(
-  user: AuthUser,
-  taskId: number,
-  action: TaskAction,
-  db: Prisma.TransactionClient = prisma,
-) {
+export async function assertTaskPermission(user: AuthUser, taskId: number, action: TaskAction, db: Prisma.TransactionClient = prisma) {
   // ONE query: the task, its project's status, and MY membership in that project
   const task = await db.task.findUnique({
     where: { id: taskId },

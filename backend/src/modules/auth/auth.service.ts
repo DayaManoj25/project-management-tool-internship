@@ -4,12 +4,7 @@ import { conflict, unauthorized } from '../../lib/errors';
 import { publicUserFields } from '../users/user.fields';
 import type { LoginInput, RegisterInput } from './auth.schemas';
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
-import {
-  generateRefreshToken,
-  hashRefreshToken,
-  refreshTokenExpiry,
-  signAccessToken,
-} from './tokens';
+import { generateRefreshToken, hashRefreshToken, refreshTokenExpiry, signAccessToken } from './tokens';
 
 // The SERVICE layer holds the business logic. It knows nothing about HTTP
 // (no req/res); it takes plain data and returns plain data or throws AppError.

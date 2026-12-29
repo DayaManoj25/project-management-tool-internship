@@ -1,5 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlarmClock, AtSign, Bell, CalendarCheck, CalendarClock, CalendarPlus, CalendarX, ListChecks, MessageSquare, UserPlus } from 'lucide-react'
+import {
+  AlarmClock,
+  AtSign,
+  Bell,
+  CalendarCheck,
+  CalendarClock,
+  CalendarPlus,
+  CalendarX,
+  ListChecks,
+  MessageSquare,
+  UserPlus,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { SidePanel } from '../../components/SidePanel'
@@ -54,7 +65,10 @@ export function NotificationsBell() {
       >
         <Bell size={18} aria-hidden />
         {unread > 0 && (
-          <span className="absolute top-1 right-1 min-w-4 rounded-full bg-accent-bg px-1 text-center text-[10px] leading-4 font-semibold text-white" aria-hidden>
+          <span
+            className="absolute top-1 right-1 min-w-4 rounded-full bg-accent-bg px-1 text-center text-[10px] leading-4 font-semibold text-white"
+            aria-hidden
+          >
             {unread > 9 ? '9+' : unread}
           </span>
         )}

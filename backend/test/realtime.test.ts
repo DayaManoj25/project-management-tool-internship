@@ -89,7 +89,11 @@ async function seed() {
   const zara = await createUser({ name: 'Zara Outside', email: 'zara@teamflow.example' });
   const workspace = await prisma.workspace.create({ data: { name: 'Engineering', ownerId: maya.id } });
   const project = await prisma.project.create({
-    data: { name: 'Website', workspaceId: workspace.id, members: { create: [{ userId: maya.id, projectRole: 'OWNER' }, { userId: leo.id }] } },
+    data: {
+      name: 'Website',
+      workspaceId: workspace.id,
+      members: { create: [{ userId: maya.id, projectRole: 'OWNER' }, { userId: leo.id }] },
+    },
   });
   return { maya, leo, zara, project };
 }
@@ -101,7 +105,9 @@ describe('connecting', () => {
     const missing = await connectError(client({}));
     expect(missing.data?.code).toBe('UNAUTHORIZED');
 
-    const forged = await connectError(client({ token: jwt.sign({ sub: leo.id, role: leo.role }, 'not-the-real-secret-not-the-real-secret') }));
+    const forged = await connectError(
+      client({ token: jwt.sign({ sub: leo.id, role: leo.role }, 'not-the-real-secret-not-the-real-secret') }),
+    );
     expect(forged.data?.code).toBe('INVALID_ACCESS_TOKEN');
 
     const expired = jwt.sign({ sub: leo.id, role: leo.role }, env.JWT_ACCESS_SECRET, { algorithm: 'HS256', expiresIn: -10 });

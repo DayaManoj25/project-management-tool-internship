@@ -33,7 +33,16 @@ async function seedWorld() {
   const zara = await createUser({ name: 'Zara Member', email: 'zara@teamflow.example' });
 
   const engineering = await prisma.workspace.create({
-    data: { name: 'Engineering', ownerId: maya.id, labels: { create: [{ name: 'feature', color: '#0e8a16' }, { name: 'bug', color: '#d73a4a' }] } },
+    data: {
+      name: 'Engineering',
+      ownerId: maya.id,
+      labels: {
+        create: [
+          { name: 'feature', color: '#0e8a16' },
+          { name: 'bug', color: '#d73a4a' },
+        ],
+      },
+    },
     include: { labels: { orderBy: { name: 'asc' } } },
   });
   const marketing = await prisma.workspace.create({

@@ -34,14 +34,7 @@ export type ProjectAction =
 // The whole policy as DATA: easy to read, review and test in one place,
 // instead of if-statements scattered across route handlers.
 const PROJECT_ROLE_PERMISSIONS: Record<ProjectRole, ReadonlySet<ProjectAction>> = {
-  OWNER: new Set([
-    'project:view',
-    'project:edit',
-    'project:manageMembers',
-    'task:write',
-    'task:delete',
-    'comment:moderate',
-  ]),
+  OWNER: new Set(['project:view', 'project:edit', 'project:manageMembers', 'task:write', 'task:delete', 'comment:moderate']),
   MEMBER: new Set(['project:view', 'task:write']),
 };
 

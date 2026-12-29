@@ -209,7 +209,14 @@ describe('cancelling', () => {
     const { hana, leo, priya, vacation } = await seed();
     // approved leave in the past (2020-03-02 is a Monday)
     const past = await prisma.leaveRequest.create({
-      data: { userId: leo.id, leaveTypeId: vacation.id, startDate: new Date('2020-03-02'), endDate: new Date('2020-03-03'), days: 2, status: 'APPROVED' },
+      data: {
+        userId: leo.id,
+        leaveTypeId: vacation.id,
+        startDate: new Date('2020-03-02'),
+        endDate: new Date('2020-03-03'),
+        days: 2,
+        status: 'APPROVED',
+      },
     });
     const started = await api(leo).post(`/api/v1/leave-requests/${past.id}/cancel`);
     expect([started.status, started.body.error.code]).toEqual([409, 'CANNOT_CANCEL']);
@@ -280,7 +287,9 @@ describe('race conditions', () => {
         applyForLeave(leo, { leaveTypeId: tiny.id, startDate: '2030-04-01', endDate: '2030-04-02' }),
       ]);
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-      expect((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ code: 'INSUFFICIENT_BALANCE' });
+      expect((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({
+        code: 'INSUFFICIENT_BALANCE',
+      });
       expect(await prisma.leaveRequest.count()).toBe(1);
     }
   }, 30_000);

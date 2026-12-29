@@ -51,7 +51,11 @@ async function seed() {
   const zara = await createUser({ name: 'Zara Outside', email: 'zara@teamflow.example' });
   const workspace = await prisma.workspace.create({ data: { name: 'Engineering', ownerId: maya.id } });
   const project = await prisma.project.create({
-    data: { name: 'Website', workspaceId: workspace.id, members: { create: [{ userId: maya.id, projectRole: 'OWNER' }, { userId: leo.id }, { userId: priya.id }] } },
+    data: {
+      name: 'Website',
+      workspaceId: workspace.id,
+      members: { create: [{ userId: maya.id, projectRole: 'OWNER' }, { userId: leo.id }, { userId: priya.id }] },
+    },
   });
   const task = await prisma.task.create({ data: { projectId: project.id, title: 'Fix login', position: 1000, reporterId: maya.id } });
   const other = await prisma.task.create({ data: { projectId: project.id, title: 'Other', position: 2000, reporterId: maya.id } });
@@ -72,14 +76,21 @@ describe('uploading', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.attachment).toEqual(
-      expect.objectContaining({ filename: 'Résumé screenshot.png', mimeType: 'image/png', size: PNG.length, uploadedBy: expect.objectContaining({ id: leo.id }) }),
+      expect.objectContaining({
+        filename: 'Résumé screenshot.png',
+        mimeType: 'image/png',
+        size: PNG.length,
+        uploadedBy: expect.objectContaining({ id: leo.id }),
+      }),
     );
     const row = await prisma.attachment.findUniqueOrThrow({ where: { id: res.body.attachment.id } });
     expect(row.storageKey).toMatch(/^[0-9a-f-]{36}$/); // a UUID, not the user's file name
     expect(await fs.readFile(path.join(filesDir(), row.storageKey))).toEqual(PNG);
     expect(await tmpFiles()).toEqual([]); // nothing left behind
     expect(changes).toEqual(['attachment.added']); // live update for open boards
-    expect(await prisma.activityLog.findFirst({ where: { action: 'attachment.added' }, select: { projectId: true, metadata: true } })).toEqual({
+    expect(
+      await prisma.activityLog.findFirst({ where: { action: 'attachment.added' }, select: { projectId: true, metadata: true } }),
+    ).toEqual({
       projectId: project.id,
       metadata: { taskTitle: 'Fix login', filename: 'Résumé screenshot.png', size: PNG.length },
     });
@@ -124,7 +135,10 @@ describe('uploading', () => {
     const tooBig = await upload(leo, task.id, big, 'huge.png');
     expect([tooBig.status, tooBig.body.error.code]).toEqual([413, 'FILE_TOO_LARGE']);
     expect((await upload(leo, task.id, Buffer.alloc(0), 'empty.txt')).status).toBe(400);
-    const noFile = await request(app).post(`/api/v1/tasks/${task.id}/attachments`).set('Authorization', authHeader(leo)).field('note', 'hi');
+    const noFile = await request(app)
+      .post(`/api/v1/tasks/${task.id}/attachments`)
+      .set('Authorization', authHeader(leo))
+      .field('note', 'hi');
     expect(noFile.status).toBe(400);
     expect(await prisma.attachment.count()).toBe(0);
     expect(await tmpFiles()).toEqual([]);
@@ -169,7 +183,9 @@ describe('downloading', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(PDF);
     expect(res.headers['content-type']).toBe('application/pdf');
-    expect(res.headers['content-disposition']).toBe(`attachment; filename="Q3 plan _ final.pdf"; filename*=UTF-8''Q3%20plan%20%E2%80%93%20final.pdf`);
+    expect(res.headers['content-disposition']).toBe(
+      `attachment; filename="Q3 plan _ final.pdf"; filename*=UTF-8''Q3%20plan%20%E2%80%93%20final.pdf`,
+    );
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
     expect(res.headers['cache-control']).toBe('private, no-store');
@@ -199,7 +215,8 @@ describe('deleting', () => {
     const { maya, leo, priya, task } = await seed();
     const first = (await upload(leo, task.id, PNG, 'a.png')).body.attachment.id;
     const second = (await upload(leo, task.id, PDF, 'b.pdf')).body.attachment.id;
-    const del = (user: U, id: number) => request(app).delete(`/api/v1/tasks/${task.id}/attachments/${id}`).set('Authorization', authHeader(user));
+    const del = (user: U, id: number) =>
+      request(app).delete(`/api/v1/tasks/${task.id}/attachments/${id}`).set('Authorization', authHeader(user));
 
     expect((await del(priya, first)).status).toBe(403); // another member's file
     expect((await del(leo, first)).status).toBe(204); // the uploader
@@ -211,7 +228,9 @@ describe('deleting', () => {
 
   it("deleting a task deletes its (and its subtasks') files right away", async () => {
     const { maya, leo, project, task } = await seed();
-    const sub = await prisma.task.create({ data: { projectId: project.id, parentTaskId: task.id, title: 'Sub', position: 1000, reporterId: maya.id } });
+    const sub = await prisma.task.create({
+      data: { projectId: project.id, parentTaskId: task.id, title: 'Sub', position: 1000, reporterId: maya.id },
+    });
     await upload(leo, task.id, PNG, 'a.png');
     await upload(leo, sub.id, PDF, 'b.pdf');
     expect(await storedFiles()).toHaveLength(2);

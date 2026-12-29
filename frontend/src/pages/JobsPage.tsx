@@ -43,8 +43,14 @@ export function JobsPage() {
 
   if (error) {
     const message =
-      error instanceof ApiError && error.status === 403 ? 'Only admins can see background jobs.' : `Could not load background jobs: ${error.message}`
-    return <p role="alert" className="p-6 text-danger">{message}</p>
+      error instanceof ApiError && error.status === 403
+        ? 'Only admins can see background jobs.'
+        : `Could not load background jobs: ${error.message}`
+    return (
+      <p role="alert" className="p-6 text-danger">
+        {message}
+      </p>
+    )
   }
 
   return (
@@ -69,7 +75,8 @@ export function JobsPage() {
                     <p>{s.pattern ? describeCron(s.pattern) : 'Not scheduled (worker not started yet)'}</p>
                     {s.nextRunAt && (
                       <p className="text-muted">
-                        Next: {new Date(s.nextRunAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })}
+                        Next:{' '}
+                        {new Date(s.nextRunAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })}
                       </p>
                     )}
                   </div>

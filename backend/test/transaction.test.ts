@@ -75,10 +75,7 @@ describe('concurrent role changes (real overlapping transactions)', () => {
       const a = await createUser({ email: 'a@teamflow.example', role: 'ADMIN' });
       const b = await createUser({ email: 'b@teamflow.example', role: 'ADMIN' });
 
-      const results = await Promise.allSettled([
-        updateUserRole(a, b.id, 'MEMBER'),
-        updateUserRole(b, a.id, 'MEMBER'),
-      ]);
+      const results = await Promise.allSettled([updateUserRole(a, b.id, 'MEMBER'), updateUserRole(b, a.id, 'MEMBER')]);
 
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;

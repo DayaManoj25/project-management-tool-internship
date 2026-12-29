@@ -79,10 +79,7 @@ export function createApp(options: AppOptions = {}) {
   });
 
   // Feature modules, each with its own router
-  app.use(
-    '/api/v1/auth',
-    createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
-  );
+  app.use('/api/v1/auth', createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }));
   // Activity feeds: /activity, /projects/:id/activity, /tasks/:id/activity
   app.use('/api/v1', createActivityRouter());
   app.use('/api/v1/users', createUsersRouter());
