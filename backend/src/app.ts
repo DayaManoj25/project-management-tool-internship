@@ -10,6 +10,8 @@ import { createAuthRouter } from './modules/auth/auth.routes';
 import { createActivityRouter } from './modules/activity/activity.routes';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes';
 import { createLeaveRouter } from './modules/leave/leave.routes';
+import { createNotificationsRouter } from './modules/notifications/notifications.routes';
+import { registerNotificationSubscribers } from './modules/notifications/notifications.service';
 import { createProjectsRouter } from './modules/projects/projects.routes';
 import { createTasksRouter } from './modules/tasks/tasks.routes';
 import { createOrgChartRouter, createTeamsRouter } from './modules/teams/teams.routes';
@@ -89,6 +91,9 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/teams', createTeamsRouter());
   app.use('/api/v1/org-chart', createOrgChartRouter());
   app.use('/api/v1', createLeaveRouter()); // /leave-types, /leave-requests, /leave-balances
+  app.use('/api/v1/notifications', createNotificationsRouter());
+  // Event subscribers that turn events into notifications (registered once)
+  registerNotificationSubscribers();
 
   // Must come AFTER all routes: unmatched URLs -> 404, thrown errors -> JSON
   app.use(notFoundHandler);

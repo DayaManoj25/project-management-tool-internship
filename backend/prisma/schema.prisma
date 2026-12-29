@@ -92,6 +92,7 @@ model User {
   leaveDecisions  LeaveRequest[]  @relation("LeaveDecider")
   leaveBalances   LeaveBalance[]
   activities      ActivityLog[]
+  notifications   Notification[]
 
   @@map("users")
 }
@@ -414,4 +415,26 @@ model ActivityLog {
   @@index([taskId, createdAt])
   @@index([actorId])
   @@map("activity_logs")
+}
+
+// ---------------------------------------------------------------------------
+// NOTIFICATIONS (Phase 3)
+// ---------------------------------------------------------------------------
+
+// "Maya assigned you to 'Fix login'", "Your leave was approved"...
+// Created by event subscribers AFTER the change is saved (see events/bus.ts).
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id") // the recipient
+  type      String // "task.assigned", "comment.mention", "comment.on_your_task", "leave.requested", "leave.approved", "leave.rejected"
+  payload   Json // what the UI needs to show and link it, with name snapshots
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // The two hot queries: "my notifications, newest first" and "my unread count"
+  @@index([userId, createdAt])
+  @@index([userId, read])
+  @@map("notifications")
 }

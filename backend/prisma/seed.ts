@@ -78,7 +78,7 @@ async function resetDatabase() {
   // CASCADE also clears rows that reference them. Raw SQL: Prisma has no
   // built-in "truncate everything" command.
   await prisma.$executeRawUnsafe(`
-    TRUNCATE TABLE activity_logs, refresh_tokens, comments, task_labels, labels, tasks,
+    TRUNCATE TABLE notifications, activity_logs, refresh_tokens, comments, task_labels, labels, tasks,
                    project_members, projects, workspaces, team_members, teams,
                    leave_balances, leave_requests, leave_types, users
     RESTART IDENTITY CASCADE
