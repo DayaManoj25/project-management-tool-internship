@@ -87,9 +87,12 @@ const dashboardRoutes = { 'GET /dashboard': () => json(200, dashboard) }
 // The dashboard is lazy-loaded (code splitting). Its first import compiles the
 // chart library, which can take longer than findBy's 1 s default, so load it
 // once up front: the tests then don't depend on that timing.
+// It's a one-time WARM-UP (about 2 s normally), not a check, so it gets a
+// generous limit: on a heavily loaded machine it once exceeded Vitest's 10 s
+// default for hooks. The assertions keep their normal timeouts.
 beforeAll(async () => {
   await import('./pages/DashboardPage')
-})
+}, 60_000)
 
 beforeEach(() => setAccessToken(null))
 
