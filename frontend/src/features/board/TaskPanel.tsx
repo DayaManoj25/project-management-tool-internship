@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ActivityList } from '../../components/ActivityList'
+import { CommentsSection } from './CommentsSection'
 import { primaryButton } from '../../components/PageHeader'
 import { SidePanel } from '../../components/SidePanel'
 import { api } from '../../lib/api'
@@ -166,6 +167,8 @@ export function TaskPanel({
           </div>
         )}
       </form>
+
+      <CommentsSection taskId={task.id} projectId={projectId} members={members} readOnly={readOnly} />
 
       <section aria-labelledby="task-history" className="mt-8 border-t border-line pt-5">
         <h3 id="task-history" className="mb-3 text-sm font-semibold">

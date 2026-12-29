@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, History, Plus, Search, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/auth-context'
 import { Avatar } from '../components/Avatar'
 import { PageHeader, ghostButton, primaryButton } from '../components/PageHeader'
@@ -25,7 +25,15 @@ export function BoardPage() {
   const [onlyMine, setOnlyMine] = useState(false)
   const [priority, setPriority] = useState<TaskPriority | ''>('')
   const [addFormStatus, setAddFormStatus] = useState<TaskStatus | null>(null)
-  const [openTaskId, setOpenTaskId] = useState<number | null>(null)
+  // ?task=42 (e.g. from a notification) opens that task's panel
+  const [searchParams, setSearchParams] = useSearchParams()
+  const openTaskId = Number(searchParams.get('task')) || null
+  const setOpenTaskId = (id: number | null) =>
+    setSearchParams((params) => {
+      if (id) params.set('task', String(id))
+      else params.delete('task')
+      return params
+    })
   const [activityOpen, setActivityOpen] = useState(false)
 
   // Two independent queries, fetched in parallel. Their keys ['project', id]

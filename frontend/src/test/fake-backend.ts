@@ -12,13 +12,19 @@ export const json = (status: number, body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   })
 
+// Answers every logged-in page needs (e.g. the sidebar's notification bell);
+// a test can override them by defining the same route.
+const DEFAULT_ROUTES: Record<string, Handler> = {
+  'GET /notifications?pageSize=30': () => json(200, { notifications: [], unreadCount: 0, page: 1, pageSize: 30, total: 0 }),
+}
+
 export function fakeBackend(routes: Record<string, Handler>) {
   const calls: { method: string; path: string; init: RequestInit }[] = []
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
     const path = String(input).replace(/^\/api\/v1/, '')
     calls.push({ method, path, init })
-    const handler = routes[`${method} ${path}`]
+    const handler = routes[`${method} ${path}`] ?? DEFAULT_ROUTES[`${method} ${path}`]
     return handler ? handler(init) : json(404, { error: { code: 'NOT_FOUND', message: `No fake route for ${method} ${path}` } })
   })
   vi.stubGlobal('fetch', fetchMock)

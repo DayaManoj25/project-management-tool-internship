@@ -199,3 +199,29 @@ export interface ActivityPage {
   pageSize: number
   total: number
 }
+
+// ---- Notifications & comments (Phase 3) ----
+
+export interface AppNotification {
+  id: number
+  type: string // "task.assigned", "comment.mention", "comment.on_your_task", "leave.requested", "leave.approved", "leave.rejected"
+  payload: Record<string, unknown>
+  read: boolean
+  createdAt: string
+}
+
+export interface NotificationPage {
+  notifications: AppNotification[]
+  unreadCount: number
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface TaskComment {
+  id: number
+  taskId: number
+  body: string
+  createdAt: string
+  user: UserSummary
+}

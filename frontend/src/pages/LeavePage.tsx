@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Check, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { PageHeader, primaryButton } from '../components/PageHeader'
 import { api } from '../lib/api'
@@ -16,7 +17,9 @@ const field =
 // Everything about time off: balances, requesting, my requests, and (for
 // managers) the requests waiting for a decision.
 export function LeavePage() {
-  const [tab, setTab] = useState<Tab>('mine')
+  // /leave?tab=approvals (e.g. from a "leave requested" notification)
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<Tab>(searchParams.get('tab') === 'approvals' ? 'approvals' : 'mine')
   const [formOpen, setFormOpen] = useState(false)
 
   // Shown as a count on the "Approvals" tab

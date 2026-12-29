@@ -32,7 +32,7 @@ A containerized project and team management platform: projects, kanban tasks, te
 **Phase 2 complete.** Phase 3 (real-time, notifications, polish):
 
 - [x] Step 17: Activity log (audit trail) and internal event bus
-- [ ] Step 18: Notifications
+- [x] Step 18: Notifications (and comments in the task panel)
 - [ ] Step 19: Live updates (Socket.IO)
 - [ ] Step 20: Background worker (BullMQ)
 - [ ] Step 21: File attachments
@@ -170,6 +170,8 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/activity?page=&pageSize=` | Bearer | Recent changes in your projects (admins: all), newest first |
 | GET | `/projects/:id/activity` | Bearer, member | A project's history |
 | GET | `/tasks/:id/activity` | Bearer, member | A task's history (kept after the task is deleted, in the project feed) |
+| GET | `/notifications?unreadOnly=&page=` | Bearer | Your notifications, newest first, with `unreadCount` |
+| POST | `/notifications/:id/read` / `read-all` | Bearer | Mark one (yours only) or all as read |
 | GET | `/leave-types` | Bearer | Leave types and their yearly allowance (working days) |
 | POST | `/leave-requests` | Bearer | Apply `{ leaveTypeId, startDate, endDate, reason? }` (dates `YYYY-MM-DD`) |
 | GET | `/leave-requests?view=mine\|team&status=&page=` | Bearer | `mine` = your requests; `team` = your direct reports' (admins: everyone else) |
@@ -235,6 +237,18 @@ Two layers:
 - **Written in the same transaction as the change:** if the change rolls back, or is retried after a serialization conflict, its entry does too. History can never miss or invent a change. A concurrency test proves a retried move is logged once.
 - `project_id` and `task_id` are copied onto each row so feeds are one indexed query. `task_id` has **no foreign key**, so a deleted task's history stays readable.
 - **Event bus** (`src/events/bus.ts`): after a commit, services publish events (`task.assigned`, `comment.added`, `leave.requested`, `leave.decided`). Subscribers (notifications, live updates) react without the services knowing about them. A failing subscriber is logged and never fails the request.
+
+### Notifications
+
+- Created by **event subscribers** after a change is saved. The services that cause them only publish events.
+- **Who is notified:**
+  - the **assignee** of a task
+  - **@mentioned** project members in a comment (`@leo` = the first part of their email)
+  - the **assignee** about comments on their task
+  - the **manager** about a leave request
+  - the **requester** about the decision
+- Nobody is notified about their own action, and nobody gets two notifications for one event.
+- **Frontend:** a bell in the sidebar with the unread count (re-checked every 30 s until live updates arrive). Clicking a notification jumps to the task (`/projects/:id?task=…` opens its panel) or to the leave page. Comments, with @mention chips, live in the task panel.
 
 ### Leave management
 

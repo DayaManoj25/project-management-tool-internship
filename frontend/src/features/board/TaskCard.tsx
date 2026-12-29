@@ -91,10 +91,20 @@ export function TaskCard({ task, dragging = false, onOpen }: { task: Task; dragg
 // A card that can be dragged (dnd-kit). The placeholder left behind while
 // dragging is faded; the moving copy is drawn by <DragOverlay> in KanbanBoard.
 export function SortableTaskCard({ task, disabled, onOpen }: { task: Task; disabled: boolean; onOpen?: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, disabled })
+  // dnd-kit marks a draggable as role="button" by default. ARIA treats a
+  // button's content as decoration ("presentational children"), which HID the
+  // title button inside from screen readers (found with a real browser's
+  // accessibility tree; jsdom doesn't model this). A focusable "group",
+  // announced as a draggable card, keeps keyboard dragging AND the inner button.
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    disabled,
+    attributes: { role: 'group', roleDescription: 'draggable card' },
+  })
   return (
     <li
       ref={setNodeRef}
+      aria-label={task.title}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`${isDragging ? 'opacity-30' : ''} ${disabled ? '' : 'cursor-grab active:cursor-grabbing'}`}
       // attributes = accessibility (role, aria-*), listeners = mouse/touch/keyboard handlers

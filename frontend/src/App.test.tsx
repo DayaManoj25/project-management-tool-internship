@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -523,7 +523,8 @@ describe('task panel', () => {
     await user.click(within(panel).getByRole('button', { name: 'Save changes' }))
     const patch = backend.calls.find((c) => c.method === 'PATCH')
     expect(JSON.parse(String(patch?.init.body))).toEqual({ assigneeId: 7, dueDate: '2030-03-15' }) // only what changed
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // closes after saving
+    // Saving is async (request -> response -> close): WAIT for it, don't check on the same tick
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()) // closes after saving
   })
 })
 
@@ -563,5 +564,112 @@ describe('activity', () => {
     const panel = screen.getByRole('dialog', { name: 'Project activity' })
     expect(await within(panel).findByText('Hana Kimura')).toBeInTheDocument()
     expect(within(panel).getByText('moved “Fix login bug” from To do to Done')).toBeInTheDocument()
+  })
+})
+
+describe('notifications', () => {
+  const session = {
+    'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+    'GET /auth/me': () => json(200, { user: leo }),
+    ...dashboardRoutes,
+    'GET /users/4/tasks': () => json(200, { tasks: [] }),
+  }
+  const notification = (id: number, type: string, payload: object, read = false) => ({ id, type, payload, read, createdAt: new Date().toISOString() })
+
+  it('shows the unread count, lists notifications and marks them all as read', async () => {
+    const user = userEvent.setup()
+    const backend = fakeBackend({
+      ...session,
+      'GET /notifications?pageSize=30': () =>
+        json(200, {
+          notifications: [
+            notification(2, 'task.assigned', { taskId: 9, projectId: 1, title: 'Fix login', actor: { id: 2, name: 'Maya Fernandes' } }),
+            notification(1, 'comment.mention', { taskId: 9, projectId: 1, title: 'Fix login', excerpt: '@leo hi', actor: { id: 7, name: 'Hana Kimura' } }, true),
+          ],
+          unreadCount: 1,
+          page: 1,
+          pageSize: 30,
+          total: 2,
+        }),
+      'POST /notifications/read-all': () => json(200, { updated: 1 }),
+    })
+    renderApp('/')
+
+    const bell = await screen.findByRole('button', { name: 'Notifications (1 unread)' })
+    await user.click(bell)
+    const panel = screen.getByRole('dialog', { name: 'Notifications' })
+    expect(within(panel).getByText('Maya Fernandes assigned you to “Fix login”')).toBeInTheDocument()
+    expect(within(panel).getAllByLabelText('Unread')).toHaveLength(1)
+
+    await user.click(within(panel).getByRole('button', { name: 'Mark all as read' }))
+    expect(backend.count('POST', '/notifications/read-all')).toBe(1)
+  })
+
+  it('opens the right page and marks the notification as read', async () => {
+    const user = userEvent.setup()
+    const backend = fakeBackend({
+      ...session,
+      'GET /notifications?pageSize=30': () =>
+        json(200, {
+          notifications: [
+            notification(5, 'leave.requested', {
+              requestId: 3,
+              leaveType: 'Vacation',
+              startDate: '2030-03-04T00:00:00.000Z',
+              endDate: '2030-03-05T00:00:00.000Z',
+              days: 2,
+              actor: { id: 8, name: 'Priya Nair' },
+            }),
+          ],
+          unreadCount: 1,
+          page: 1,
+          pageSize: 30,
+          total: 1,
+        }),
+      'POST /notifications/5/read': () => json(204, null),
+      [`GET /leave-balances?year=${new Date().getFullYear()}`]: () => json(200, { balances: [] }),
+      'GET /leave-requests?view=team&status=PENDING&pageSize=100': () => json(200, { requests: [], total: 0 }),
+    })
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }))
+    await user.click(screen.getByRole('button', { name: /Priya Nair requested Vacation/ }))
+
+    expect(await screen.findByRole('tab', { name: /Approvals/, selected: true })).toBeInTheDocument() // /leave?tab=approvals
+    expect(backend.count('POST', '/notifications/5/read')).toBe(1)
+  })
+})
+
+describe('comments', () => {
+  it('lists comments and posts one with an @mention', async () => {
+    const user = userEvent.setup()
+    const project: ProjectDetail = {
+      ...website,
+      members: [
+        { userId: 4, projectRole: 'MEMBER', user: { ...leo, avatarUrl: null } },
+        { userId: 8, projectRole: 'MEMBER', user: { id: 8, name: 'Priya Nair', avatarUrl: null, email: 'priya@teamflow.example' } },
+      ],
+      _count: { tasks: 1 },
+    }
+    const backend = fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      'GET /projects/1': () => json(200, { project }),
+      'GET /projects/1/tasks': () => json(200, { tasks: [card(1, 'Fix login bug', 'TODO')] }),
+      'GET /tasks/1/activity?pageSize=20': () => json(200, emptyActivity),
+      'GET /tasks/1/comments': () =>
+        json(200, { comments: [{ id: 1, taskId: 1, body: 'Looks good @leo', createdAt: new Date().toISOString(), user: { id: 8, name: 'Priya Nair', avatarUrl: null } }] }),
+      'POST /tasks/1/comments': () => json(201, { comment: { id: 2 } }),
+    })
+    renderApp('/projects/1?task=1') // deep link opens the task panel directly
+
+    const panel = await screen.findByRole('dialog', { name: 'Task details' })
+    expect(await within(panel).findByText('@leo')).toBeInTheDocument() // highlighted mention
+    await user.click(within(panel).getByRole('button', { name: '@priya' })) // mention chip (not myself)
+    await user.type(within(panel).getByLabelText('New comment'), 'can you review?')
+    await user.click(within(panel).getByRole('button', { name: 'Comment' }))
+
+    const post = backend.calls.find((c) => c.method === 'POST' && c.path === '/tasks/1/comments')
+    expect(JSON.parse(String(post?.init.body))).toEqual({ body: '@priya can you review?' })
   })
 })

@@ -1,6 +1,7 @@
 import { CalendarDays, FolderKanban, LayoutDashboard, LogOut, Network, Users } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/auth-context'
+import { NotificationsBell } from '../features/notifications/NotificationsBell'
 import { ThemeToggle } from '../theme/ThemeToggle'
 import { Avatar } from './Avatar'
 import { Logo } from './Logo'
@@ -47,6 +48,7 @@ export function AppLayout() {
         </nav>
 
         <div className="mt-auto flex flex-col items-center gap-2">
+          <NotificationsBell />
           <ThemeToggle />
           <button
             type="button"
