@@ -27,7 +27,7 @@ export const taskListFields = {
   assignee: { select: userSummaryFields },
   labels: taskLabels,
   // counted by the database in the same query (no N+1)
-  _count: { select: { subtasks: true, comments: true } },
+  _count: { select: { subtasks: true, comments: true, attachments: true } },
 } satisfies Prisma.TaskSelect;
 
 // The full task (GET /tasks/:id, create, update)

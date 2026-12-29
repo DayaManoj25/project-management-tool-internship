@@ -1,5 +1,5 @@
 import pino from 'pino';
-import { env } from '../config/env';
+import { sharedEnv as env } from '../config/shared-env';
 
 // STRUCTURED LOGGING with pino: every log line is one JSON object, e.g.
 //   {"level":30,"time":1766400000000,"reqId":"3f1c…","msg":"request completed"}

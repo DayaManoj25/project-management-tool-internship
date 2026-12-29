@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import { getTestDatabaseUrl } from './test-database-url';
 
 // Runs before each test file, BEFORE the app code is imported, so that
@@ -10,3 +12,11 @@ process.env.REFRESH_TOKEN_TTL_DAYS = '7';
 process.env.COOKIE_SECURE = 'false';
 process.env.CORS_ORIGINS = 'http://allowed.example';
 process.env.LOG_LEVEL = 'silent'; // keep test output readable
+
+// Redis (job queue, live updates across processes): the same server as dev,
+// but database number 1, so tests never touch the dev queue (database 0).
+const redisUrl = new URL(process.env.REDIS_URL ?? 'redis://localhost:6379');
+redisUrl.pathname = '/1';
+process.env.REDIS_URL = redisUrl.toString();
+// Uploaded attachments go to a throwaway folder
+process.env.UPLOAD_DIR = path.join(os.tmpdir(), 'teamflow-test-uploads');

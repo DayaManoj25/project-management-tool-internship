@@ -15,19 +15,26 @@ import { extractMentions, handleOf } from './mentions';
 //  - one person gets at most one notification per event (a mentioned
 //    assignee gets the mention, not also "comment on your task")
 
-type NewNotification = { userId: number; type: string; payload: Prisma.InputJsonObject };
+export type NewNotification = { userId: number; type: string; payload: Prisma.InputJsonObject; dedupeKey?: string };
 
 async function actorSummary(actorId: number) {
   return prisma.user.findUniqueOrThrow({ where: { id: actorId }, select: { id: true, name: true } });
 }
 
-// Saves the notifications, then announces who got one (live updates push it
-// to their open tabs right away)
-async function save(list: NewNotification[]) {
-  if (!list.length) return;
-  await prisma.notification.createMany({ data: list });
-  await publish('notifications.changed', { userIds: [...new Set(list.map((n) => n.userId))] });
+// Saves notifications, then announces who got one (live updates push it to
+// their open tabs right away). Used by the event subscribers below AND by the
+// background jobs (src/jobs).
+//
+// skipDuplicates + dedupeKey: a notification whose key already exists is
+// silently skipped (ON CONFLICT DO NOTHING), and only the ones really created
+// are announced. Returns how many were created.
+export async function createNotifications(list: NewNotification[]): Promise<number> {
+  if (!list.length) return 0;
+  const created = await prisma.notification.createManyAndReturn({ data: list, skipDuplicates: true, select: { userId: true } });
+  if (created.length) await publish('notifications.changed', { userIds: [...new Set(created.map((n) => n.userId))] });
+  return created.length;
 }
+const save = createNotifications;
 
 let registered = false;
 

@@ -76,6 +76,10 @@ COPY --from=build /app/dist ./dist
 # seed.sh lets `make seed` re-seed through the running backend container.
 COPY scripts/seed.sh ./scripts/seed.sh
 
+# Folder for task attachments, owned by the app user. A new named volume
+# mounted here copies this ownership, so the non-root app can write to it.
+RUN mkdir -p /app/uploads && chown node:node /app/uploads
+
 # Security: don't run as root. The official Node image ships a
 # low-privilege user called "node". If an attacker breaks into the app,
 # they can't take over the whole container as root.

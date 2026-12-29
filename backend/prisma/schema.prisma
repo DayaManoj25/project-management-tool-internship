@@ -85,6 +85,7 @@ model User {
   assignedTasks   Task[]          @relation("TaskAssignee")
   reportedTasks   Task[]          @relation("TaskReporter")
   comments        Comment[]
+  attachments     Attachment[]
   refreshTokens   RefreshToken[]
   ledTeams        Team[]          @relation("TeamLead")
   teamMembership  TeamMember? // at most ONE team per person (see TeamMember)
@@ -194,8 +195,9 @@ model Task {
   assignee User? @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   reporter User  @relation("TaskReporter", fields: [reporterId], references: [id], onDelete: Restrict)
 
-  comments Comment[]
-  labels   TaskLabel[]
+  comments    Comment[]
+  labels      TaskLabel[]
+  attachments Attachment[]
 
   // COMPOSITE INDEX for the kanban board's main query:
   //   "tasks of project X, in column Y, ordered by position"
@@ -253,6 +255,31 @@ model Comment {
   @@index([taskId])
   @@index([userId])
   @@map("comments")
+}
+
+// ---------------------------------------------------------------------
+// File attachments on tasks (Step 21)
+// The FILE lives on disk (a Docker volume) under a random storage key; the
+// ROW holds what people see (original name, type, size) and who uploaded it.
+// ---------------------------------------------------------------------
+model Attachment {
+  id           Int      @id @default(autoincrement())
+  taskId       Int      @map("task_id")
+  filename     String // the original name, cleaned; only ever DISPLAYED
+  storageKey   String   @unique @map("storage_key") // random UUID = the file's name on disk, never built from user input
+  mimeType     String   @map("mime_type") // detected from the file's bytes at upload, not what the browser claimed
+  size         Int // bytes
+  uploadedById Int?     @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  // Deleting the task deletes the rows; the daily cleanup job deletes the files
+  task       Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  // A deleted user's files stay with the task ("Former member")
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+  @@index([uploadedById])
+  @@map("attachments")
 }
 
 // ---------------------------------------------------------------------
@@ -426,10 +453,15 @@ model ActivityLog {
 model Notification {
   id        Int      @id @default(autoincrement())
   userId    Int      @map("user_id") // the recipient
-  type      String // "task.assigned", "comment.mention", "comment.on_your_task", "leave.requested", "leave.approved", "leave.rejected"
+  type      String // "task.assigned", "comment.mention", "comment.on_your_task", "leave.requested", "leave.approved", "leave.rejected", "task.overdue", "digest.daily", "leave.balances_ready"
   payload   Json // what the UI needs to show and link it, with name snapshots
   read      Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at")
+  // Makes scheduled jobs SAFE TO REPEAT: a job that runs twice (a retry after
+  // a crash, or two workers) tries to insert the same key again, and the
+  // UNIQUE index turns the second insert into a no-op. Event notifications
+  // leave it empty (NULLs never collide). e.g. "task.overdue:42:2026-12-28"
+  dedupeKey String?  @unique @map("dedupe_key")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

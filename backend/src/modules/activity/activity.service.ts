@@ -19,12 +19,14 @@ export type ActivityAction =
   | 'task.moved'
   | 'task.deleted'
   | 'comment.added'
-  | 'comment.deleted';
+  | 'comment.deleted'
+  | 'attachment.added'
+  | 'attachment.deleted';
 
 export interface ActivityEntry {
   actorId: number;
   action: ActivityAction;
-  entityType: 'project' | 'member' | 'task' | 'comment';
+  entityType: 'project' | 'member' | 'task' | 'comment' | 'attachment';
   entityId: number;
   projectId: number;
   taskId?: number | null;

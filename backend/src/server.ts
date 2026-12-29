@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { prisma } from './db/prisma';
 import { logger } from './lib/logger';
+import { closeJobsQueue } from './jobs/queue';
 import { attachRealtime } from './realtime/realtime';
 
 // The port comes from the validated environment (env.ts) so Docker/hosting can
@@ -35,6 +36,7 @@ async function shutdown(signal: string) {
   // alone would wait for the open WebSockets, which never end by themselves,
   // until Docker force-kills us.)
   await realtime.close();
+  await closeJobsQueue(); // the admin endpoints' Redis connection, if it was opened
   logger.info('HTTP server and live updates closed.');
   await prisma.$disconnect();
   logger.info('Database connections closed.');

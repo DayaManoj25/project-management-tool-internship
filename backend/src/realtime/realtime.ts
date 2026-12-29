@@ -1,10 +1,14 @@
 import type { Server as HttpServer } from 'node:http';
+import { createAdapter } from '@socket.io/redis-adapter';
+import { Redis } from 'ioredis';
 import { Server } from 'socket.io';
+import { sharedEnv } from '../config/shared-env';
 import { prisma } from '../db/prisma';
 import { type ProjectChangeKind, subscribe } from '../events/bus';
 import { logger } from '../lib/logger';
 import { verifyAccessToken } from '../modules/auth/tokens';
 import { assertProjectPermission } from '../modules/projects/project.permissions';
+import { projectRoom, userRoom } from './rooms';
 
 // LIVE UPDATES with Socket.IO.
 //
@@ -24,9 +28,11 @@ import { assertProjectPermission } from '../modules/projects/project.permissions
 // data. The browser re-fetches through the normal API, which checks
 // permissions again, so a socket can never leak data the REST API would refuse.
 //
-// One backend instance for now. With several instances, a user's socket may be
-// connected to instance A while the change happens on instance B: the Redis
-// adapter (@socket.io/redis-adapter) would relay room messages between them.
+// REDIS ADAPTER (when REDIS_URL is set): room messages go through Redis
+// pub/sub, so they reach sockets connected to ANY process: the background
+// worker's notifications (it emits into Redis, see worker.ts), and other API
+// instances if we ever run several. Without Redis, rooms work within this
+// process only (tests that don't need more, a single local server).
 
 export interface ProjectChangedEvent {
   projectId: number;
@@ -52,8 +58,6 @@ interface SocketData {
   tokenExpiresAt: number; // ms since epoch
 }
 
-export const userRoom = (userId: number) => `user:${userId}`;
-export const projectRoom = (projectId: number) => `project:${projectId}`;
 
 // setTimeout can't wait longer than ~24.8 days (a 32-bit number of ms)
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -65,13 +69,19 @@ function connectionError(code: 'UNAUTHORIZED' | 'INVALID_ACCESS_TOKEN', message:
 
 const isId = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 
-export function attachRealtime(httpServer: HttpServer) {
+// forwardBusEvents: false lets a test act as an API instance that DIDN'T
+// produce the event, so it can only learn about it through Redis.
+export function attachRealtime(httpServer: HttpServer, { forwardBusEvents = true } = {}) {
   const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(httpServer, {
     serveClient: false, // the frontend bundles its own client library
     // Clients only ever send tiny messages ({ projectId }). The default limit
     // is 1 MB; a small one stops anyone from pushing big payloads at us.
     maxHttpBufferSize: 10_000,
   });
+
+  // Two connections: a Redis connection that SUBSCRIBES can't send other commands
+  const redis = sharedEnv.REDIS_URL ? { pub: new Redis(sharedEnv.REDIS_URL), sub: new Redis(sharedEnv.REDIS_URL) } : null;
+  if (redis) io.adapter(createAdapter(redis.pub, redis.sub));
 
   // AUTHENTICATION, once per connection (the "handshake"), like the
   // `authenticate` middleware does for every HTTP request.
@@ -140,7 +150,7 @@ export function attachRealtime(httpServer: HttpServer) {
   });
 
   // Turn domain events (from the event bus) into socket messages
-  const unsubscribe = [
+  const unsubscribe = !forwardBusEvents ? [] : [
     subscribe('project.changed', ({ actorId, projectId, taskId, kind, memberId }) => {
       io.to(projectRoom(projectId)).emit('project:changed', { projectId, taskId, kind, actorId });
       // A removed member gets this last message (their board then finds out it
@@ -163,6 +173,8 @@ export function attachRealtime(httpServer: HttpServer) {
       new Promise<void>((resolve) => {
         unsubscribe.forEach((stop) => stop());
         void io.close(() => resolve());
+      }).then(async () => {
+        if (redis) await Promise.all([redis.pub.quit(), redis.sub.quit()]);
       }),
   };
 }

@@ -8,6 +8,8 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createActivityRouter } from './modules/activity/activity.routes';
+import { createAdminJobsRouter } from './modules/admin/jobs.routes';
+import { createAttachmentsRouter } from './modules/attachments/attachments.routes';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes';
 import { createLeaveRouter } from './modules/leave/leave.routes';
 import { createNotificationsRouter } from './modules/notifications/notifications.routes';
@@ -86,12 +88,15 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/users', createUsersRouter());
   app.use('/api/v1/workspaces', createWorkspacesRouter());
   app.use('/api/v1/projects', createProjectsRouter());
+  // Before the tasks router: /tasks/:taskId/attachments has its own router
+  app.use('/api/v1/tasks/:taskId/attachments', createAttachmentsRouter());
   app.use('/api/v1/tasks', createTasksRouter());
   app.use('/api/v1/dashboard', createDashboardRouter());
   app.use('/api/v1/teams', createTeamsRouter());
   app.use('/api/v1/org-chart', createOrgChartRouter());
   app.use('/api/v1', createLeaveRouter()); // /leave-types, /leave-requests, /leave-balances
   app.use('/api/v1/notifications', createNotificationsRouter());
+  app.use('/api/v1/admin/jobs', createAdminJobsRouter()); // background jobs (admins)
   // Event subscribers that turn events into notifications (registered once)
   registerNotificationSubscribers();
 

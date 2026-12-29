@@ -1,11 +1,13 @@
 import { z } from 'zod';
+import { sharedEnv } from './shared-env';
 
-// All configuration comes from environment variables (12-factor app).
+// API server settings. All configuration comes from environment variables (12-factor app).
 // We VALIDATE them once at startup: if something is missing or wrong, the app
 // refuses to start with a clear message, instead of failing later in a
 // confusing way (e.g. signing tokens with an empty secret).
+// (Settings the worker uses too, like NODE_ENV, LOG_LEVEL and REDIS_URL, are
+// validated in shared-env.ts and merged in below.)
 const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
 
   // Secret used to SIGN access tokens (JWT). Anyone who knows it can forge
@@ -46,9 +48,6 @@ const envSchema = z.object({
         z.string().refine(isOrigin, 'Each CORS origin must look like https://app.example.com'),
       ),
     ),
-
-  // How much to log. Unset = "info" (tests: "silent", to keep test output clean).
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
 });
 
 function isOrigin(value: string): boolean {
@@ -69,7 +68,4 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = {
-  ...parsed.data,
-  LOG_LEVEL: parsed.data.LOG_LEVEL ?? (parsed.data.NODE_ENV === 'test' ? 'silent' : 'info'),
-};
+export const env = { ...sharedEnv, ...parsed.data };

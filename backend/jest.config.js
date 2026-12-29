@@ -14,5 +14,5 @@ module.exports = {
   globalSetup: '<rootDir>/test/global-setup.ts',
   // Runs before EACH test file: point the app at the test database
   setupFiles: ['<rootDir>/test/setup-env.ts'],
-  collectCoverageFrom: ['src/**/*.ts', '!src/generated/**', '!src/server.ts', '!src/types/**'],
+  collectCoverageFrom: ['src/**/*.ts', '!src/generated/**', '!src/server.ts', '!src/worker.ts', '!src/types/**'],
 };

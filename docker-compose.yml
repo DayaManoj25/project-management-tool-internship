@@ -98,6 +98,10 @@ services:
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      # Task attachments survive container restarts and rebuilds
+      - uploads:/app/uploads
     depends_on:
       # Wait until the database and Redis are HEALTHY, not just "started",
       # and until the migrate container has FINISHED with exit code 0.
@@ -115,6 +119,41 @@ services:
       retries: 5
       start_period: 10s
     # No "ports:": the backend is private. Browsers reach it only through Nginx.
+
+  # ---------------------------------------------------------------
+  # Worker: runs the background jobs (BullMQ): overdue alerts, the daily
+  # digest, the yearly leave balance reset. SAME image as the backend, only a
+  # different command. It gets only the settings it uses: no token secret,
+  # no cookie or CORS settings (least privilege).
+  # ---------------------------------------------------------------
+  worker:
+    build: ./backend # same Dockerfile and tag as the backend: Docker's cache makes it one build
+    image: teamflow-backend
+    command: ["node", "dist/src/worker.js"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      REDIS_URL: redis://redis:6379
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      JOBS_TIMEZONE: ${JOBS_TIMEZONE:-UTC}
+      OVERDUE_ALERTS_CRON: ${OVERDUE_ALERTS_CRON:-0 8 * * *}
+      DAILY_DIGEST_CRON: ${DAILY_DIGEST_CRON:-0 7 * * 1-5}
+      LEAVE_RESET_CRON: ${LEAVE_RESET_CRON:-5 0 1 1 *}
+      ATTACHMENT_CLEANUP_CRON: ${ATTACHMENT_CLEANUP_CRON:-30 3 * * *}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      # The same volume as the backend: the cleanup job deletes orphaned files
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # No health check: the worker serves no HTTP. If it crashes, Docker
+    # restarts it; scheduled jobs that were due run when it's back.
 
   # ---------------------------------------------------------------
   # Nginx: the single public entry point (reverse proxy).
@@ -146,3 +185,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  uploads: # task attachments (Step 21)

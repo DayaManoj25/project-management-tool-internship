@@ -48,6 +48,20 @@ services:
       # Handy in dev: call the API directly (Postman, curl) without the proxy.
       - "4000:4000"
 
+  # Worker in dev: same dev image and mounted code as the backend, restarted
+  # by tsx when you save a file.
+  worker:
+    build:
+      target: dev
+    image: teamflow-backend:dev
+    command: ["npm", "run", "worker:dev"]
+    environment:
+      NODE_ENV: development
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
   # Vite dev server: only exists in development.
   frontend:
     build:

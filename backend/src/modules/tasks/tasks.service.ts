@@ -7,6 +7,7 @@ import type { AuthUser } from '../../middleware/authenticate';
 import { assertProjectPermission, assertProjectWritable } from '../projects/project.permissions';
 import { publish } from '../../events/bus';
 import { logActivity } from '../activity/activity.service';
+import { removeFile, storedPath } from '../attachments/storage';
 import { approvedLeaveBetween } from '../leave/leave.service';
 import { endOfColumn, findNeighbours, positionBetween, rebalanceColumn } from './task-ordering';
 import { labelFields, taskDetailFields, taskListFields, toTaskDto } from './task.fields';
@@ -288,15 +289,20 @@ function invalidMove(message: string) {
 // Deleting a task also deletes its subtasks and comments
 // (onDelete: Cascade in the schema).
 export async function deleteTask(user: AuthUser, id: number) {
-  const projectId = await serializableTransaction(async (tx) => {
+  const { projectId, storageKeys } = await serializableTransaction(async (tx) => {
     const { task, projectStatus } = await assertTaskPermission(user, id, 'delete', tx);
     assertProjectWritable(projectStatus);
     const { title } = await tx.task.findUniqueOrThrow({ where: { id }, select: { title: true } });
+    // Files of the task AND its subtasks: their rows disappear with the cascade
+    const files = await tx.attachment.findMany({ where: { task: { OR: [{ id }, { parentTaskId: id }] } }, select: { storageKey: true } });
     await tx.task.delete({ where: { id } });
     // task_id has no foreign key, so this entry survives the deletion
     await logActivity(tx, { actorId: user.id, action: 'task.deleted', entityType: 'task', entityId: id, projectId: task.projectId, taskId: id, metadata: { title } });
-    return task.projectId;
+    return { projectId: task.projectId, storageKeys: files.map((f) => f.storageKey) };
   });
+  // After commit, delete the files right away (privacy: a deleted task's
+  // files shouldn't wait for the nightly cleanup; it only catches leftovers)
+  await Promise.all(storageKeys.map((key) => removeFile(storedPath(key))));
   await publish('project.changed', { actorId: user.id, projectId, taskId: id, kind: 'task.deleted' });
 }
 
