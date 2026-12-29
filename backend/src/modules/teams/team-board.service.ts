@@ -1,7 +1,7 @@
 import { prisma } from '../../db/prisma';
 import { Prisma } from '../../generated/prisma/client';
 import { notFound } from '../../lib/errors';
-import { startOfTodayUtc } from '../dashboard/dashboard.service';
+import { startOfTodayUtc } from '../../lib/dates';
 import { usersOnLeave } from '../leave/leave.service';
 import { userSummaryFields } from '../tasks/task.fields';
 

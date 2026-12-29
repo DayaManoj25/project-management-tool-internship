@@ -4,7 +4,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { AppError, forbidden, notFound } from '../../lib/errors';
 import { pageToSkipTake } from '../../lib/schemas';
 import type { AuthUser } from '../../middleware/authenticate';
-import { startOfTodayUtc } from '../dashboard/dashboard.service';
+import { startOfTodayUtc } from '../../lib/dates';
 import { userSummaryFields } from '../tasks/task.fields';
 import type { ApplyLeaveInput, ListLeaveQuery } from './leave.schemas';
 import { countWorkingDays, parseCalendarDate, startOfYearUtc } from './working-days';
@@ -265,4 +265,24 @@ export async function usersOnLeave(userIds: number[], date = startOfTodayUtc()):
     select: { userId: true },
   });
   return new Set(rows.map((r) => r.userId));
+}
+
+// Approved leave of one person that overlaps [from, to]: DATES ONLY.
+// The leave type and reason are private (e.g. sick leave) and never returned here.
+export function approvedLeaveBetween(userId: number, from: Date, to: Date) {
+  return prisma.leaveRequest.findMany({
+    where: { userId, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } },
+    select: { startDate: true, endDate: true },
+    orderBy: { startDate: 'asc' },
+  });
+}
+
+// Everyone with approved leave overlapping [from, to] (for "Out this week"), dates only
+export function peopleOutBetween(from: Date, to: Date, take = 20) {
+  return prisma.leaveRequest.findMany({
+    where: { status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } },
+    select: { startDate: true, endDate: true, user: { select: userSummaryFields } },
+    orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
+    take,
+  });
 }

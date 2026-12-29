@@ -2,8 +2,11 @@ import { prisma } from '../../db/prisma';
 import { serializableTransaction } from '../../db/transaction';
 import { Prisma, type Role } from '../../generated/prisma/client';
 import { AppError, forbidden, notFound } from '../../lib/errors';
+import { addDays, startOfTodayUtc } from '../../lib/dates';
 import { pageToSkipTake } from '../../lib/schemas';
 import type { AuthUser } from '../../middleware/authenticate';
+import { approvedLeaveBetween } from '../leave/leave.service';
+import { parseCalendarDate } from '../leave/working-days';
 import { publicUserFields } from './user.fields';
 import type { ListUsersQuery } from './users.schemas';
 
@@ -68,6 +71,19 @@ export async function getUserTasks(viewer: AuthUser, userId: number) {
     orderBy: [{ status: 'asc' }, { dueDate: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
     take: 100, // a side panel, not an export
   });
+}
+
+// When is this person away? Approved leave in a date window, DATES ONLY.
+// Any logged-in user may ask (the Team Board already shows who is on leave);
+// the type and reason stay private. Used to warn BEFORE assigning a task.
+export async function getAvailability(userId: number, { from, to }: { from?: string; to?: string }) {
+  await getUser(userId); // 404 if the user doesn't exist
+  const start = from ? parseCalendarDate(from) : startOfTodayUtc();
+  const end = to ? parseCalendarDate(to) : addDays(start, 30);
+  if (end.getTime() - start.getTime() > 366 * 24 * 60 * 60 * 1000) {
+    throw new AppError(400, 'RANGE_TOO_LONG', 'Ask for at most one year at a time');
+  }
+  return { from: start, to: end, leave: await approvedLeaveBetween(userId, start, end) };
 }
 
 export async function getUser(id: number) {

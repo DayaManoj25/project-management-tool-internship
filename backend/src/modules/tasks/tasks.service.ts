@@ -1,9 +1,11 @@
 import { prisma } from '../../db/prisma';
 import { serializableTransaction } from '../../db/transaction';
 import type { Prisma } from '../../generated/prisma/client';
+import { startOfTodayUtc } from '../../lib/dates';
 import { AppError, notFound } from '../../lib/errors';
 import type { AuthUser } from '../../middleware/authenticate';
 import { assertProjectPermission, assertProjectWritable } from '../projects/project.permissions';
+import { approvedLeaveBetween } from '../leave/leave.service';
 import { endOfColumn, findNeighbours, positionBetween, rebalanceColumn } from './task-ordering';
 import { labelFields, taskDetailFields, taskListFields, toTaskDto } from './task.fields';
 import { assertTaskPermission } from './task.permissions';
@@ -210,4 +212,21 @@ export function deleteTask(user: AuthUser, id: number) {
 export async function listProjectLabels(user: AuthUser, projectId: number) {
   const { workspaceId } = await assertProjectPermission(user, projectId, 'project:view');
   return prisma.label.findMany({ where: { workspaceId }, select: labelFields, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+}
+
+// WARNING (not an error): the assignee has approved leave between today and
+// the task's due date. The task is still saved; the response carries the
+// warning so the UI can tell the person who assigned it.
+export async function assignmentWarnings(task: { assignee: { id: number; name: string } | null; dueDate: Date | null }) {
+  const today = startOfTodayUtc();
+  if (!task.assignee || !task.dueDate || task.dueDate < today) return [];
+  const leave = await approvedLeaveBetween(task.assignee.id, today, task.dueDate);
+  if (leave.length === 0) return [];
+  return [
+    {
+      code: 'ASSIGNEE_ON_LEAVE',
+      message: `${task.assignee.name} is on leave before this task is due`,
+      leave, // [{ startDate, endDate }]
+    },
+  ];
 }

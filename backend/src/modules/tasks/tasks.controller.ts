@@ -17,7 +17,8 @@ export async function listForProject(req: Request, res: Response) {
 
 export async function createInProject(req: Request, res: Response) {
   const { id } = parseOrThrow(idParamsSchema, req.params);
-  res.status(201).json({ task: await tasksService.createTask(req.user!, id, req.body) });
+  const task = await tasksService.createTask(req.user!, id, req.body);
+  res.status(201).json({ task, warnings: await tasksService.assignmentWarnings(task) });
 }
 
 export async function listProjectLabels(req: Request, res: Response) {
@@ -34,7 +35,10 @@ export async function getById(req: Request, res: Response) {
 
 export async function update(req: Request, res: Response) {
   const { id } = parseOrThrow(idParamsSchema, req.params);
-  res.json({ task: await tasksService.updateTask(req.user!, id, req.body) });
+  const task = await tasksService.updateTask(req.user!, id, req.body);
+  // Only warn when the assignment or the deadline was part of this change
+  const touchesAssignment = req.body.assigneeId !== undefined || req.body.dueDate !== undefined;
+  res.json({ task, warnings: touchesAssignment ? await tasksService.assignmentWarnings(task) : [] });
 }
 
 export async function move(req: Request, res: Response) {

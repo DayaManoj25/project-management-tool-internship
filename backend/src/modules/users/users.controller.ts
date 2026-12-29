@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { parseOrThrow } from '../../middleware/validate';
-import { listUsersQuerySchema, userIdParamsSchema } from './users.schemas';
+import { availabilityQuerySchema, listUsersQuerySchema, userIdParamsSchema } from './users.schemas';
 import * as usersService from './users.service';
 
 // CONTROLLER: HTTP in -> service call -> HTTP out. No business rules here.
@@ -18,6 +18,11 @@ export async function getById(req: Request, res: Response) {
 export async function tasks(req: Request, res: Response) {
   const { id } = parseOrThrow(userIdParamsSchema, req.params);
   res.json({ tasks: await usersService.getUserTasks(req.user!, id) });
+}
+
+export async function availability(req: Request, res: Response) {
+  const { id } = parseOrThrow(userIdParamsSchema, req.params);
+  res.json(await usersService.getAvailability(id, parseOrThrow(availabilityQuerySchema, req.query)));
 }
 
 export async function updateRole(req: Request, res: Response) {

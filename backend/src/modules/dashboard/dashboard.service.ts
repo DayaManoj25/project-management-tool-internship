@@ -1,6 +1,8 @@
 import { prisma } from '../../db/prisma';
+import { startOfTodayUtc, weekOf } from '../../lib/dates';
 import { Prisma, type TaskStatus } from '../../generated/prisma/client';
 import type { AuthUser } from '../../middleware/authenticate';
+import { peopleOutBetween } from '../leave/leave.service';
 import { userSummaryFields } from '../tasks/task.fields';
 
 // GET /dashboard: numbers for the home page, computed by the DATABASE.
@@ -15,10 +17,8 @@ import { userSummaryFields } from '../tasks/task.fields';
 const STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
 const OVERDUE_LIST_LIMIT = 10;
 
-// Midnight UTC of today, as the DATE column stores due dates
-export function startOfTodayUtc(now = new Date()): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
+// Moved to lib/dates.ts (shared with leave and tasks); re-exported for existing imports
+export { startOfTodayUtc };
 
 export async function getDashboard(user: AuthUser) {
   const visibleProjects: Prisma.ProjectWhereInput = {
@@ -62,6 +62,8 @@ export async function getDashboard(user: AuthUser) {
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
 
+  const thisWeek = weekOf(new Date());
+
   // Every status appears, even with 0 tasks (a chart needs all four bars)
   const tasksByStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<TaskStatus, number>;
   for (const row of byStatus) tasksByStatus[row.status] = row._count._all;
@@ -83,5 +85,8 @@ export async function getDashboard(user: AuthUser) {
     },
     projects: projectProgress,
     overdueTasks, // the 10 most overdue; totals.overdue has the full count
+    // Approved leave overlapping this Monday..Sunday (dates only, never the type)
+    week: { start: thisWeek.start, end: thisWeek.end },
+    outThisWeek: await peopleOutBetween(thisWeek.start, thisWeek.end),
   };
 }

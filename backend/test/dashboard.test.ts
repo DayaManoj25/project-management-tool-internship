@@ -108,6 +108,8 @@ describe('GET /api/v1/dashboard', () => {
       totals: { open: 0, done: 0, overdue: 0, myOpen: 0 },
       projects: [],
       overdueTasks: [],
+      week: { start: expect.any(String), end: expect.any(String) },
+      outThisWeek: [],
     });
   });
 

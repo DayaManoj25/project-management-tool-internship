@@ -17,4 +17,9 @@ export const updateRoleSchema = z.object({
   role: z.enum(Role),
 });
 
+// GET /users/:id/availability?from=2027-01-04&to=2027-01-31   (default: today .. +30 days)
+export const availabilityQuerySchema = z
+  .object({ from: z.iso.date().optional(), to: z.iso.date().optional() })
+  .refine((q) => !q.from || !q.to || q.to >= q.from, { message: 'to must be on or after from', path: ['to'] });
+
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
