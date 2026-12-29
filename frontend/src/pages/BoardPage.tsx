@@ -6,6 +6,7 @@ import { useAuth } from '../auth/auth-context'
 import { Avatar } from '../components/Avatar'
 import { PageHeader, primaryButton } from '../components/PageHeader'
 import { KanbanBoard } from '../features/board/KanbanBoard'
+import { TaskPanel } from '../features/board/TaskPanel'
 import { ApiError, api } from '../lib/api'
 import type { ProjectDetail, Task, TaskPriority, TaskStatus } from '../lib/types'
 import { NotFoundPage } from './NotFoundPage'
@@ -23,6 +24,7 @@ export function BoardPage() {
   const [onlyMine, setOnlyMine] = useState(false)
   const [priority, setPriority] = useState<TaskPriority | ''>('')
   const [addFormStatus, setAddFormStatus] = useState<TaskStatus | null>(null)
+  const [openTaskId, setOpenTaskId] = useState<number | null>(null)
 
   // Two independent queries, fetched in parallel. Their keys ['project', id]
   // and ['tasks', id] let other code refresh exactly this data (e.g. after a move).
@@ -60,6 +62,7 @@ export function BoardPage() {
 
   const p = project.data.project
   const archived = p.status === 'ARCHIVED'
+  const openTask = tasks.data.tasks.find((t) => t.id === openTaskId)
 
   return (
     <div>
@@ -141,8 +144,20 @@ export function BoardPage() {
           dragDisabled={filtering}
           addFormStatus={addFormStatus}
           onAddFormStatusChange={setAddFormStatus}
+          onOpenTask={(task) => setOpenTaskId(task.id)}
         />
       </div>
+      {openTask && (
+        // key: a different task gets a fresh form (no leftover edits)
+        <TaskPanel
+          key={openTask.id}
+          task={openTask}
+          members={p.members}
+          projectId={p.id}
+          readOnly={archived}
+          onClose={() => setOpenTaskId(null)}
+        />
+      )}
     </div>
   )
 }

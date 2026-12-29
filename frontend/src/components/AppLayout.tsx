@@ -1,4 +1,4 @@
-import { FolderKanban, LayoutDashboard, LogOut, Network, Users } from 'lucide-react'
+import { CalendarDays, FolderKanban, LayoutDashboard, LogOut, Network, Users } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/auth-context'
 import { ThemeToggle } from '../theme/ThemeToggle'
@@ -10,6 +10,7 @@ const NAV = [
   { to: '/projects', label: 'Projects', icon: FolderKanban },
   { to: '/teams', label: 'Teams', icon: Users },
   { to: '/org-chart', label: 'Org chart', icon: Network },
+  { to: '/leave', label: 'Leave', icon: CalendarDays },
 ]
 
 // The frame around every logged-in page: a slim icon rail on the left

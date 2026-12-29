@@ -27,7 +27,9 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 13: Teams, reporting lines and org chart API
 - [x] Step 14: Team Board and org chart pages, plus a dark redesign of the whole UI
 - [x] Step 15: Leave management API
-- [ ] Step 16: Leave pages, "assignee on leave" warning, who is out this week
+- [x] Step 16: Leave pages, "assignee on leave" warning, who is out this week
+
+**Phase 2 complete.** Next: Phase 3 (real-time updates, notifications, background jobs, activity log, attachments).
 
 ## Quick start
 
@@ -132,6 +134,7 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/users?search=&role=&page=&pageSize=` | Bearer | Company directory: search by name/email, filter by role, paginated (max 100 per page) |
 | GET | `/users/:id` | Bearer | One user |
 | GET | `/users/:id/tasks` | Bearer | A person's tasks, **only in projects the viewer is a member of** (admins: all) |
+| GET | `/users/:id/availability?from=&to=` | Bearer | Approved leave **dates only** in a window (default: next 30 days), never the type or reason |
 | PATCH | `/users/:id/role` | Bearer, **ADMIN** | Change a user's global role (not your own) |
 | GET | `/workspaces` | Bearer | Workspaces you own or have a project in (admins: all) |
 | POST | `/workspaces` | Bearer, **ADMIN/MANAGER** | Create a workspace; you become its owner |
@@ -145,7 +148,7 @@ Base URL: `/api/v1`. Errors always use one format:
 | PATCH | `/projects/:id/members/:userId` | Bearer, project OWNER | Change a member's project role |
 | DELETE | `/projects/:id/members/:userId` | Bearer, OWNER (or yourself = leave) | Remove a member (their tasks there become unassigned) |
 | GET | `/projects/:id/tasks?status=&priority=&assigneeId=&labelId=&search=` | Bearer, member | The board: top-level tasks by column and position, with assignee, labels, subtask/comment counts |
-| POST | `/projects/:id/tasks` | Bearer, member | Create a task (`parentTaskId` = subtask); you become the reporter |
+| POST | `/projects/:id/tasks` | Bearer, member | Create a task (`parentTaskId` = subtask); you become the reporter. The response has `warnings` (e.g. `ASSIGNEE_ON_LEAVE`) |
 | GET | `/projects/:id/labels` | Bearer, member | Labels of the project's workspace |
 | GET | `/tasks/:id` | Bearer, member | Full task with reporter, parent and subtasks |
 | PATCH | `/tasks/:id` | Bearer, member | Edit; `null` clears assignee/description/due date; `labelIds` replaces labels; a new status moves it to the bottom of that column |
@@ -164,7 +167,7 @@ Base URL: `/api/v1`. Errors always use one format:
 | POST | `/leave-requests/:id/approve` / `reject` | Bearer, direct manager or admin | Decide `{ note? }` (never your own request) |
 | POST | `/leave-requests/:id/cancel` | Bearer, requester | Cancel a pending request, or approved leave that hasn't started (days are refunded) |
 | GET | `/leave-balances?userId=&year=` | Bearer | Total, used, pending and available per leave type (yours, or a direct report's) |
-| GET | `/dashboard` | Bearer | Home page numbers for your active projects: tasks by status, totals (open, done, overdue, assigned to you), progress per project, the 10 most overdue tasks |
+| GET | `/dashboard` | Bearer | Home page numbers for your active projects: tasks by status, totals (open, done, overdue, assigned to you), progress per project, the 10 most overdue tasks, and **who is out this week** (dates only) |
 | PATCH | `/tasks/:id/position` | Bearer, member | Drag and drop: `{ "status"?: "DONE", "afterTaskId": 12 }` puts the card right after card 12 (`null` = top) |
 | DELETE | `/tasks/:id` | Bearer, reporter / OWNER / admin | Delete (with subtasks and comments) |
 | GET, POST | `/tasks/:id/comments` | Bearer, member | List (oldest first) / add a comment |
@@ -223,6 +226,7 @@ Two layers:
 - **No overlaps:** a new request can't overlap your pending or approved leave (rejected and cancelled requests don't count).
 - **Who decides:** the requester's **direct manager** from the org chart, or an admin, and **never yourself**. Managers see their direct reports' requests only (not skip-level). Others get 404.
 - **Cancel:** your pending requests, or approved leave that hasn't started yet (the days go back to the balance).
+- **Leave meets tasks:** creating or re-assigning a task returns a non-blocking `ASSIGNEE_ON_LEAVE` warning when the assignee has approved leave between today and the due date. The task panel checks `GET /users/:id/availability` live, so the warning shows *before* saving. The dashboard lists **who is out this week**. Both show dates only, because the leave type can be private (sick leave).
 - **On leave** is derived: the Team Board shows "On leave" when approved leave covers today, with no flag to forget to update.
 - **Race-safe:** every write runs in a serializable transaction. Two applications or two approvals at once can't spend the same days twice. The balance row is created with `INSERT … ON CONFLICT DO NOTHING`, so a simultaneous first-time creation becomes a retryable conflict instead of a duplicate-key error (found by a concurrency test).
 - **Database CHECK constraints:** `end_date >= start_date`, `days > 0`, `0 <= used <= total`.
@@ -248,10 +252,11 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 | `/login` | Log in; afterwards returns you to the page you originally asked for |
 | `/` | Dashboard: totals, tasks-by-status chart (with a table view), progress per project, overdue tasks |
 | `/projects` | Your projects (archived ones are marked) |
-| `/projects/:id` | Kanban board: search, "Me" and priority filters; drag cards within and between columns (mouse or keyboard); add tasks; archived projects are read-only |
+| `/projects/:id` | Kanban board: search, "Me" and priority filters; drag cards within and between columns (mouse or keyboard); add tasks; click a title to edit a task (warns **before saving** if the assignee is on leave before the due date); archived projects are read-only |
 | `/teams` | Teams with their lead and size |
 | `/teams/:id` | Team Board: a card per member (designation, manager, status, workload); click a card to see their tasks |
 | `/org-chart` | The reporting tree, level by level |
+| `/leave` | Balances per type (this or next year), request leave with a live working-day count, your requests (cancel when allowed), and an **Approvals** tab for managers |
 
 - **Tokens:** the access token lives only in memory (not `localStorage`, which any injected script could read). On page load, the httpOnly refresh cookie gets a new one, so a reload keeps you logged in.
 - **Automatic refresh:** a 401 from the API triggers one refresh and a retry. Parallel 401s share **one** refresh request ("single flight"). This matters because the backend rotates refresh tokens and treats a reused one as theft (React's StrictMode also runs startup effects twice in development).

@@ -10,7 +10,7 @@ import type { Task } from '../../lib/types'
 //   Title
 //   Description preview (3 lines max)
 //   (avatar) [priority]       [💬 2] [☑ 3]
-export function TaskCard({ task, dragging = false }: { task: Task; dragging?: boolean }) {
+export function TaskCard({ task, dragging = false, onOpen }: { task: Task; dragging?: boolean; onOpen?: () => void }) {
   const due = task.dueDate ? dueLabel(task.dueDate, task.status) : null
   return (
     <div
@@ -38,7 +38,20 @@ export function TaskCard({ task, dragging = false }: { task: Task; dragging?: bo
         )}
       </div>
 
-      <p className="mt-3 font-semibold leading-snug text-ink">{task.title}</p>
+      {onOpen ? (
+        // A real button: Tab + Enter opens it. stopPropagation keeps Enter/Space
+        // from ALSO starting a keyboard drag on the card around it.
+        <button
+          type="button"
+          onClick={onOpen}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.stopPropagation()}
+          className="mt-3 block text-left font-semibold leading-snug text-ink hover:text-accent"
+        >
+          {task.title}
+        </button>
+      ) : (
+        <p className="mt-3 font-semibold leading-snug text-ink">{task.title}</p>
+      )}
       {task.description && <p className="mt-1.5 line-clamp-3 text-[13px] leading-relaxed text-muted">{task.description}</p>}
 
       <div className="mt-4 flex items-center justify-between gap-2">
@@ -77,7 +90,7 @@ export function TaskCard({ task, dragging = false }: { task: Task; dragging?: bo
 
 // A card that can be dragged (dnd-kit). The placeholder left behind while
 // dragging is faded; the moving copy is drawn by <DragOverlay> in KanbanBoard.
-export function SortableTaskCard({ task, disabled }: { task: Task; disabled: boolean }) {
+export function SortableTaskCard({ task, disabled, onOpen }: { task: Task; disabled: boolean; onOpen?: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, disabled })
   return (
     <li
@@ -88,7 +101,7 @@ export function SortableTaskCard({ task, disabled }: { task: Task; disabled: boo
       {...attributes}
       {...listeners}
     >
-      <TaskCard task={task} />
+      <TaskCard task={task} onOpen={onOpen} />
     </li>
   )
 }

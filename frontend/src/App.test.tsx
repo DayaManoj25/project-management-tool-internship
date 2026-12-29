@@ -1,13 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { setAccessToken } from './lib/api'
+// Expected dates are built with the app's own helpers: the display follows the
+// machine's locale ("Dec 29" in en-US, "29 Dec" in en-IN), so tests must not hard-code it.
+import { formatDateRange, formatDueDate, todayIso } from './lib/format'
 import { ThemeProvider } from './theme/ThemeProvider'
-import type { Dashboard, OrgNode, ProjectDetail, ProjectListItem, Task, TeamBoard, User } from './lib/types'
+import type { Dashboard, LeaveRequest, OrgNode, ProjectDetail, ProjectListItem, Task, TeamBoard, User } from './lib/types'
 import { fakeBackend, json } from './test/fake-backend'
 
 // COMPONENT/FLOW tests: render the real app (router, auth, data cache) against
@@ -80,6 +83,10 @@ const dashboard: Dashboard = {
       project: { id: 1, name: 'Website Redesign' },
       assignee: { id: 4, name: 'Leo Martins', avatarUrl: null },
     },
+  ],
+  week: { start: '2026-12-28T00:00:00.000Z', end: '2027-01-03T00:00:00.000Z' },
+  outThisWeek: [
+    { startDate: '2026-12-29T00:00:00.000Z', endDate: '2026-12-29T00:00:00.000Z', user: { id: 9, name: 'Sam Okafor', avatarUrl: null } },
   ],
 }
 const dashboardRoutes = { 'GET /dashboard': () => json(200, dashboard) }
@@ -247,6 +254,10 @@ describe('dashboard', () => {
     expect(screen.getByRole('meter', { name: 'Website Redesign progress' })).toHaveAttribute('aria-valuenow', '21')
     expect(screen.getByText('3/14 done · 21%')).toBeInTheDocument()
 
+    const out = screen.getByRole('region', { name: 'Out this week' })
+    expect(within(out).getByText('Sam Okafor')).toBeInTheDocument()
+    expect(within(out).getByText(formatDueDate('2026-12-29T00:00:00.000Z'))).toBeInTheDocument()
+
     const overdue = screen.getByRole('region', { name: 'Overdue tasks' })
     expect(within(overdue).getByText('Fix navbar overflow')).toBeInTheDocument()
     expect(within(overdue).getByText('Showing the 1 most overdue of 12.')).toBeInTheDocument()
@@ -382,5 +393,131 @@ describe('theme', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
     expect(document.documentElement).toHaveClass('dark')
     expect(localStorage.getItem('teamflow-theme')).toBe('dark')
+  })
+})
+
+describe('leave', () => {
+  const session = {
+    'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+    'GET /auth/me': () => json(200, { user: leo }),
+  }
+  const hana = { id: 7, name: 'Hana Kimura', avatarUrl: null }
+  const request = (overrides: Partial<LeaveRequest>): LeaveRequest => ({
+    id: 1,
+    startDate: '2030-03-04T00:00:00.000Z',
+    endDate: '2030-03-06T00:00:00.000Z',
+    days: 3,
+    reason: null,
+    status: 'PENDING',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    decidedAt: null,
+    decisionNote: null,
+    user: { id: 4, name: 'Leo Martins', avatarUrl: null },
+    leaveType: { id: 1, name: 'Vacation' },
+    decidedBy: null,
+    ...overrides,
+  })
+  const leaveRoutes = (inbox: LeaveRequest[] = []) => ({
+    ...session,
+    [`GET /leave-balances?year=${new Date().getFullYear()}`]: () =>
+      json(200, { balances: [{ leaveType: { id: 1, name: 'Vacation' }, year: 2030, total: 20, used: 3, pending: 3, available: 14 }] }),
+    'GET /leave-requests?view=mine&pageSize=100': () =>
+      json(200, {
+        requests: [
+          request({ id: 1 }), // pending, future: can cancel
+          request({ id: 2, status: 'APPROVED', startDate: '2020-03-02T00:00:00.000Z', endDate: '2020-03-02T00:00:00.000Z', days: 1, decidedBy: hana, decisionNote: 'Enjoy' }), // already happened
+        ],
+      }),
+    'GET /leave-requests?view=team&status=PENDING&pageSize=100': () => json(200, { requests: inbox, total: inbox.length }),
+    'GET /leave-types': () => json(200, { leaveTypes: [{ id: 1, name: 'Vacation', yearlyAllowance: 20 }] }),
+  })
+
+  it('shows balances and my requests; only pending or future leave can be cancelled', async () => {
+    fakeBackend(leaveRoutes())
+    renderApp('/leave')
+
+    const balance = await screen.findByRole('group', { name: 'Vacation balance' })
+    expect(balance).toHaveTextContent('14 days left')
+    expect(balance).toHaveTextContent('3 used · 3 pending · 20 total')
+
+    const mine = await screen.findByRole('region', { name: 'My requests' })
+    await within(mine).findByText('Pending')
+    expect(within(mine).getByText('Approved')).toBeInTheDocument()
+    expect(within(mine).getByText(/by Hana Kimura/)).toBeInTheDocument()
+    expect(within(mine).getAllByRole('button', { name: /^Cancel / })).toHaveLength(1) // not the leave in 2020
+  })
+
+  it('requests leave with a live working-day count', async () => {
+    const user = userEvent.setup()
+    const backend = fakeBackend({ ...leaveRoutes(), 'POST /leave-requests': () => json(201, { request: request({ id: 3 }) }) })
+    renderApp('/leave')
+
+    await user.click(await screen.findByRole('button', { name: 'Request leave' }))
+    const form = screen.getByRole('form', { name: 'Request leave' })
+    await within(form).findByRole('option', { name: 'Vacation' })
+    await user.selectOptions(within(form).getByLabelText('Type'), '1')
+    fireEvent.change(within(form).getByLabelText('From'), { target: { value: '2030-03-08' } }) // a Friday
+    fireEvent.change(within(form).getByLabelText('To'), { target: { value: '2030-03-11' } }) // the Monday after
+    expect(within(form).getByText(/2 working days/)).toBeInTheDocument() // weekend skipped
+
+    await user.click(within(form).getByRole('button', { name: 'Send request' }))
+    const sent = backend.calls.find((c) => c.method === 'POST' && c.path === '/leave-requests')
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ leaveTypeId: 1, startDate: '2030-03-08', endDate: '2030-03-11' })
+  })
+
+  it('lets a manager approve from the Approvals tab', async () => {
+    const user = userEvent.setup()
+    const priya = request({ id: 5, user: { id: 8, name: 'Priya Nair', avatarUrl: null }, reason: 'Family visit' })
+    const backend = fakeBackend({ ...leaveRoutes([priya]), 'POST /leave-requests/5/approve': () => json(200, { request: { ...priya, status: 'APPROVED' } }) })
+    renderApp('/leave')
+
+    const tab = await screen.findByRole('tab', { name: /Approvals/ })
+    await within(tab).findByText('1') // count badge
+    await user.click(tab)
+    expect(screen.getByText('"Family visit"')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Note for Priya Nair'), 'Have fun')
+    await user.click(screen.getByRole('button', { name: "Approve Priya Nair's leave" }))
+
+    const call = backend.calls.find((c) => c.path === '/leave-requests/5/approve')
+    expect(JSON.parse(String(call?.init.body))).toEqual({ note: 'Have fun' })
+  })
+})
+
+describe('task panel', () => {
+  it('warns before saving when the chosen assignee is on leave before the due date', async () => {
+    const user = userEvent.setup()
+    const hana = { id: 7, name: 'Hana Kimura', avatarUrl: null, email: 'hana@teamflow.example' }
+    const project: ProjectDetail = {
+      ...website,
+      members: [
+        { userId: 4, projectRole: 'MEMBER', user: { ...leo, avatarUrl: null } },
+        { userId: 7, projectRole: 'OWNER', user: hana },
+      ],
+      _count: { tasks: 1 },
+    }
+    const backend = fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      'GET /projects/1': () => json(200, { project }),
+      'GET /projects/1/tasks': () => json(200, { tasks: [{ ...card(1, 'Fix login bug', 'TODO'), assignee: null }] }),
+      [`GET /users/7/availability?from=${todayIso()}&to=2030-03-15`]: () =>
+        json(200, { leave: [{ startDate: '2030-03-04T00:00:00.000Z', endDate: '2030-03-06T00:00:00.000Z' }] }),
+      'PATCH /tasks/1': () => json(200, { task: card(1, 'Fix login bug', 'TODO'), warnings: [] }),
+    })
+    renderApp('/projects/1')
+
+    await user.click(await screen.findByRole('button', { name: 'Fix login bug' })) // the card's title
+    const panel = screen.getByRole('dialog', { name: 'Task details' })
+    await user.selectOptions(within(panel).getByLabelText('Assignee'), '7')
+    fireEvent.change(within(panel).getByLabelText('Due date'), { target: { value: '2030-03-15' } })
+
+    expect(await within(panel).findByRole('status')).toHaveTextContent(
+      `Hana Kimura is on leave ${formatDateRange('2030-03-04T00:00:00.000Z', '2030-03-06T00:00:00.000Z')}, before the due date`,
+    )
+
+    await user.click(within(panel).getByRole('button', { name: 'Save changes' }))
+    const patch = backend.calls.find((c) => c.method === 'PATCH')
+    expect(JSON.parse(String(patch?.init.body))).toEqual({ assigneeId: 7, dueDate: '2030-03-15' }) // only what changed
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // closes after saving
   })
 })

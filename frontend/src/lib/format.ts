@@ -1,4 +1,4 @@
-import type { PresenceStatus, TaskPriority, TaskStatus } from './types'
+import type { LeaveStatus, PresenceStatus, TaskPriority, TaskStatus } from './types'
 
 // "Maya Patel" -> "MP"
 export function initials(name: string): string {
@@ -57,4 +57,32 @@ export function dueLabel(dueDate: string, status: TaskStatus, today = new Date()
   if (overdue) return { text: `Overdue · ${formatDueDate(dueDate)}`, overdue }
   if (dueDate.slice(0, 10) === todayKey && status !== 'DONE') return { text: 'Due today', overdue }
   return { text: `Due ${formatDueDate(dueDate)}`, overdue }
+}
+
+// "Jan 4" or "Jan 4 – Jan 6" for calendar-date ranges (UTC, see formatDueDate)
+export function formatDateRange(start: string, end: string): string {
+  return start.slice(0, 10) === end.slice(0, 10) ? formatDueDate(start) : `${formatDueDate(start)} – ${formatDueDate(end)}`
+}
+
+// Today as "YYYY-MM-DD" in the viewer's own calendar (for date inputs and API windows)
+export function todayIso(today = new Date()): string {
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+}
+
+// Working days (Mon-Fri) between two "YYYY-MM-DD" dates, both included.
+// Same rule as the backend; used only for a live preview, the server decides.
+export function countWorkingDays(start: string, end: string): number {
+  let count = 0
+  for (let t = Date.parse(`${start}T00:00:00Z`); t <= Date.parse(`${end}T00:00:00Z`); t += 86_400_000) {
+    const day = new Date(t).getUTCDay()
+    if (day !== 0 && day !== 6) count++
+  }
+  return count
+}
+
+export const LEAVE_STATUS: Record<LeaveStatus, { label: string; className: string }> = {
+  PENDING: { label: 'Pending', className: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
+  APPROVED: { label: 'Approved', className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+  REJECTED: { label: 'Rejected', className: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' },
+  CANCELLED: { label: 'Cancelled', className: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' },
 }

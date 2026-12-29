@@ -89,6 +89,8 @@ export interface Dashboard {
     project: { id: number; name: string }
     assignee: UserSummary | null
   }[]
+  week: { start: string; end: string }
+  outThisWeek: { startDate: string; endDate: string; user: UserSummary }[] // dates only, never the leave type
 }
 
 // ---- Teams (Phase 2) ----
@@ -133,4 +135,45 @@ export interface OrgNode {
   team: { id: number; name: string }
   depth: number
   reports: OrgNode[]
+}
+
+// ---- Leave (Phase 2) ----
+
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+
+export interface LeaveType {
+  id: number
+  name: string
+  yearlyAllowance: number
+}
+
+export interface LeaveRequest {
+  id: number
+  startDate: string
+  endDate: string
+  days: number
+  reason: string | null
+  status: LeaveStatus
+  createdAt: string
+  decidedAt: string | null
+  decisionNote: string | null
+  user: UserSummary
+  leaveType: { id: number; name: string }
+  decidedBy: UserSummary | null
+}
+
+export interface LeaveBalance {
+  leaveType: { id: number; name: string }
+  year: number
+  total: number
+  used: number
+  pending: number
+  available: number
+}
+
+// A non-blocking warning returned with a saved task
+export interface TaskWarning {
+  code: 'ASSIGNEE_ON_LEAVE'
+  message: string
+  leave: { startDate: string; endDate: string }[]
 }

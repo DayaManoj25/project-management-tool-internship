@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppLayout } from './components/AppLayout'
 import { BoardPage } from './pages/BoardPage'
+import { LeavePage } from './pages/LeavePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OrgChartPage } from './pages/OrgChartPage'
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/teams" element={<TeamsPage />} />
         <Route path="/teams/:teamId" element={<TeamBoardPage />} />
         <Route path="/org-chart" element={<OrgChartPage />} />
+        <Route path="/leave" element={<LeavePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

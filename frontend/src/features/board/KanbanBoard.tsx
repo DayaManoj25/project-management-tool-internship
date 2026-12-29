@@ -42,9 +42,10 @@ interface Props {
   dragDisabled?: boolean
   addFormStatus: TaskStatus | null // which column's "Add task" form is open
   onAddFormStatusChange: (status: TaskStatus | null) => void
+  onOpenTask?: (task: Task) => void // click a card's title -> task panel
 }
 
-export function KanbanBoard({ projectId, tasks, readOnly, dragDisabled = false, addFormStatus, onAddFormStatusChange }: Props) {
+export function KanbanBoard({ projectId, tasks, readOnly, dragDisabled = false, addFormStatus, onAddFormStatusChange, onOpenTask }: Props) {
   const queryClient = useQueryClient()
   const tasksKey = ['tasks', projectId]
 
@@ -166,6 +167,7 @@ export function KanbanBoard({ projectId, tasks, readOnly, dragDisabled = false, 
               dragDisabled={readOnly || dragDisabled}
               addFormOpen={addFormStatus === status}
               onAddFormOpenChange={(open) => onAddFormStatusChange(open ? status : null)}
+              onOpenTask={onOpenTask}
             />
           ))}
         </div>
@@ -184,6 +186,7 @@ function BoardColumn({
   dragDisabled,
   addFormOpen,
   onAddFormOpenChange,
+  onOpenTask,
 }: {
   status: TaskStatus
   tasks: Task[]
@@ -192,6 +195,7 @@ function BoardColumn({
   dragDisabled: boolean
   addFormOpen: boolean
   onAddFormOpenChange: (open: boolean) => void
+  onOpenTask?: (task: Task) => void
 }) {
   // The whole column is a drop zone, so cards can be dropped into an EMPTY column
   const { setNodeRef, isOver } = useDroppable({ id: columnDropId(status), disabled: dragDisabled })
@@ -211,7 +215,7 @@ function BoardColumn({
           }`}
         >
           {tasks.map((task) => (
-            <SortableTaskCard key={task.id} task={task} disabled={dragDisabled} />
+            <SortableTaskCard key={task.id} task={task} disabled={dragDisabled} onOpen={onOpenTask && (() => onOpenTask(task))} />
           ))}
         </ul>
       </SortableContext>

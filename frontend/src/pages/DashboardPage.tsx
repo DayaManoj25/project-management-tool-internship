@@ -8,7 +8,7 @@ import { Avatar } from '../components/Avatar'
 import { PageHeader } from '../components/PageHeader'
 import { STATUSES } from '../features/board/board-logic'
 import { api } from '../lib/api'
-import { STATUS_DOTS, STATUS_LABELS, dueLabel, formatDueDate } from '../lib/format'
+import { STATUS_DOTS, STATUS_LABELS, dueLabel, formatDateRange, formatDueDate } from '../lib/format'
 import type { Dashboard, UserTask } from '../lib/types'
 import { useTheme } from '../theme/theme-context'
 
@@ -156,8 +156,9 @@ export function DashboardPage() {
             )}
           </section>
 
+          <div className="flex flex-col gap-5 xl:row-span-2">
           {/* Your own open work, from GET /users/:id/tasks */}
-          <section aria-labelledby="my-tasks" className={`${card} xl:row-span-2`}>
+          <section aria-labelledby="my-tasks" className={card}>
             <h2 id="my-tasks" className="mb-3 text-sm font-semibold">
               Your open tasks
             </h2>
@@ -187,6 +188,27 @@ export function DashboardPage() {
               </ul>
             )}
           </section>
+
+          {/* Approved leave this week: dates only, never the leave type (it can be private) */}
+          <section aria-labelledby="out-this-week" className={card}>
+            <h2 id="out-this-week" className="mb-3 text-sm font-semibold">
+              Out this week
+            </h2>
+            {data.outThisWeek.length === 0 ? (
+              <p className="text-sm text-muted">Everyone is in this week.</p>
+            ) : (
+              <ul className="space-y-2">
+                {data.outThisWeek.map((o) => (
+                  <li key={`${o.user.id}-${o.startDate}`} className="flex items-center gap-3 text-sm">
+                    <Avatar user={o.user} size="sm" />
+                    <span className="flex-1">{o.user.name}</span>
+                    <span className="text-xs text-muted tabular-nums">{formatDateRange(o.startDate, o.endDate)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          </div>
 
           <section aria-labelledby="overdue" className={`${card} xl:col-span-2`}>
             <h2 id="overdue" className="mb-3 text-sm font-semibold">

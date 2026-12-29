@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Crown, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowLeft, Crown } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { PageHeader } from '../components/PageHeader'
+import { SidePanel } from '../components/SidePanel'
 import { ApiError, api } from '../lib/api'
 import { PRESENCE, STATUS_DOTS, STATUS_LABELS, dueLabel } from '../lib/format'
 import type { TeamBoard, UserSummary, UserTask } from '../lib/types'
@@ -118,34 +119,8 @@ function MemberTasksPanel({ user, onClose }: { user: UserSummary; onClose: () =>
     queryFn: ({ signal }) => api<{ tasks: UserTask[] }>(`/users/${user.id}/tasks`, { signal }),
   })
 
-  // Escape closes the panel
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   return (
-    <aside
-      role="dialog"
-      aria-label={`${user.name}'s tasks`}
-      className="fixed inset-y-0 right-0 z-20 flex w-full max-w-md flex-col border-l border-line bg-sidebar shadow-2xl"
-    >
-      <div className="flex items-center justify-between border-b border-line px-5 py-4">
-        <div className="flex items-center gap-3">
-          <Avatar user={user} />
-          <h2 className="font-semibold">{user.name}'s tasks</h2>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink"
-        >
-          <X size={18} aria-hidden />
-        </button>
-      </div>
-      <div className="flex-1 overflow-y-auto p-5">
+    <SidePanel title={`${user.name}'s tasks`} icon={<Avatar user={user} />} onClose={onClose}>
         <p className="mb-4 text-xs text-muted">Only tasks in projects you are a member of are listed.</p>
         {isPending ? (
           <p className="text-sm text-muted">Loading…</p>
@@ -178,7 +153,6 @@ function MemberTasksPanel({ user, onClose }: { user: UserSummary; onClose: () =>
             })}
           </ul>
         )}
-      </div>
-    </aside>
+    </SidePanel>
   )
 }
