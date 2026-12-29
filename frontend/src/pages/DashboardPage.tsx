@@ -4,12 +4,13 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAuth } from '../auth/auth-context'
+import { ActivityList } from '../components/ActivityList'
 import { Avatar } from '../components/Avatar'
 import { PageHeader } from '../components/PageHeader'
 import { STATUSES } from '../features/board/board-logic'
 import { api } from '../lib/api'
 import { STATUS_DOTS, STATUS_LABELS, dueLabel, formatDateRange, formatDueDate } from '../lib/format'
-import type { Dashboard, UserTask } from '../lib/types'
+import type { ActivityPage, Dashboard, UserTask } from '../lib/types'
 import { useTheme } from '../theme/theme-context'
 
 // Chart colours, validated with the dataviz palette checker against each
@@ -50,6 +51,12 @@ export function DashboardPage() {
     queryKey: ['user-tasks', me?.id],
     queryFn: ({ signal }) => api<{ tasks: UserTask[] }>(`/users/${me!.id}/tasks`, { signal }),
     enabled: me !== null,
+  })
+
+  // Latest changes across my projects (GET /activity)
+  const recent = useQuery({
+    queryKey: ['activity', 'mine'],
+    queryFn: ({ signal }) => api<ActivityPage>('/activity?pageSize=8', { signal }),
   })
 
   if (isPending) return <p className="p-6 text-muted">Loading dashboard…</p>
@@ -207,6 +214,13 @@ export function DashboardPage() {
                 ))}
               </ul>
             )}
+          </section>
+
+          <section aria-labelledby="recent-activity" className={card}>
+            <h2 id="recent-activity" className="mb-3 text-sm font-semibold">
+              Recent activity
+            </h2>
+            {recent.data ? <ActivityList entries={recent.data.activity} showProject /> : <p className="text-sm text-muted">Loading…</p>}
           </section>
           </div>
 

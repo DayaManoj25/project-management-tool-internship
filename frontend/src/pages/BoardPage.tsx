@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Search, UserRound } from 'lucide-react'
+import { ArrowLeft, History, Plus, Search, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAuth } from '../auth/auth-context'
 import { Avatar } from '../components/Avatar'
-import { PageHeader, primaryButton } from '../components/PageHeader'
+import { PageHeader, ghostButton, primaryButton } from '../components/PageHeader'
+import { ProjectActivityPanel } from '../features/activity/ProjectActivityPanel'
 import { KanbanBoard } from '../features/board/KanbanBoard'
 import { TaskPanel } from '../features/board/TaskPanel'
 import { ApiError, api } from '../lib/api'
@@ -25,6 +26,7 @@ export function BoardPage() {
   const [priority, setPriority] = useState<TaskPriority | ''>('')
   const [addFormStatus, setAddFormStatus] = useState<TaskStatus | null>(null)
   const [openTaskId, setOpenTaskId] = useState<number | null>(null)
+  const [activityOpen, setActivityOpen] = useState(false)
 
   // Two independent queries, fetched in parallel. Their keys ['project', id]
   // and ['tasks', id] let other code refresh exactly this data (e.g. after a move).
@@ -81,6 +83,9 @@ export function BoardPage() {
                 <Avatar key={m.userId} user={m.user} size="sm" />
               ))}
             </div>
+            <button type="button" className={ghostButton} onClick={() => setActivityOpen(true)}>
+              <History size={16} aria-hidden /> Activity
+            </button>
             {!archived && (
               <button type="button" className={primaryButton} onClick={() => setAddFormStatus('TODO')}>
                 <Plus size={16} aria-hidden /> Add task
@@ -147,6 +152,7 @@ export function BoardPage() {
           onOpenTask={(task) => setOpenTaskId(task.id)}
         />
       </div>
+      {activityOpen && <ProjectActivityPanel projectId={p.id} onClose={() => setActivityOpen(false)} />}
       {openTask && (
         // key: a different task gets a fresh form (no leftover edits)
         <TaskPanel

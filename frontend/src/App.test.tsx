@@ -89,7 +89,11 @@ const dashboard: Dashboard = {
     { startDate: '2026-12-29T00:00:00.000Z', endDate: '2026-12-29T00:00:00.000Z', user: { id: 9, name: 'Sam Okafor', avatarUrl: null } },
   ],
 }
-const dashboardRoutes = { 'GET /dashboard': () => json(200, dashboard) }
+const emptyActivity = { activity: [], page: 1, pageSize: 20, total: 0 }
+const dashboardRoutes = {
+  'GET /dashboard': () => json(200, dashboard),
+  'GET /activity?pageSize=8': () => json(200, emptyActivity),
+}
 
 // The dashboard is lazy-loaded (code splitting). Its first import compiles the
 // chart library, which can take longer than findBy's 1 s default, so load it
@@ -503,6 +507,7 @@ describe('task panel', () => {
       [`GET /users/7/availability?from=${todayIso()}&to=2030-03-15`]: () =>
         json(200, { leave: [{ startDate: '2030-03-04T00:00:00.000Z', endDate: '2030-03-06T00:00:00.000Z' }] }),
       'PATCH /tasks/1': () => json(200, { task: card(1, 'Fix login bug', 'TODO'), warnings: [] }),
+      'GET /tasks/1/activity?pageSize=20': () => json(200, emptyActivity),
     })
     renderApp('/projects/1')
 
@@ -519,5 +524,44 @@ describe('task panel', () => {
     const patch = backend.calls.find((c) => c.method === 'PATCH')
     expect(JSON.parse(String(patch?.init.body))).toEqual({ assigneeId: 7, dueDate: '2030-03-15' }) // only what changed
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // closes after saving
+  })
+})
+
+describe('activity', () => {
+  it('shows the project history in a side panel from the board', async () => {
+    const user = userEvent.setup()
+    const project: ProjectDetail = { ...website, members: [], _count: { tasks: 0 } }
+    fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      'GET /projects/1': () => json(200, { project }),
+      'GET /projects/1/tasks': () => json(200, { tasks: [] }),
+      'GET /projects/1/activity?pageSize=20': () =>
+        json(200, {
+          activity: [
+            {
+              id: 2,
+              action: 'task.moved',
+              entityType: 'task',
+              entityId: 9,
+              projectId: 1,
+              taskId: 9,
+              metadata: { title: 'Fix login bug', from: 'TODO', to: 'DONE' },
+              createdAt: new Date().toISOString(),
+              actor: { id: 7, name: 'Hana Kimura', avatarUrl: null },
+              project: { id: 1, name: 'Website Redesign' },
+            },
+          ],
+          page: 1,
+          pageSize: 20,
+          total: 1,
+        }),
+    })
+    renderApp('/projects/1')
+
+    await user.click(await screen.findByRole('button', { name: 'Activity' }))
+    const panel = screen.getByRole('dialog', { name: 'Project activity' })
+    expect(await within(panel).findByText('Hana Kimura')).toBeInTheDocument()
+    expect(within(panel).getByText('moved “Fix login bug” from To do to Done')).toBeInTheDocument()
   })
 })

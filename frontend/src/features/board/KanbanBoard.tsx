@@ -129,6 +129,7 @@ export function KanbanBoard({ projectId, tasks, readOnly, dragDisabled = false, 
         onSettled: () => {
           void queryClient.invalidateQueries({ queryKey: tasksKey })
           void queryClient.invalidateQueries({ queryKey: ['dashboard'] }) // its counts changed too
+          void queryClient.invalidateQueries({ queryKey: ['activity'] }) // a new history entry
         },
       },
     )

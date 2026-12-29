@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { ActivityList } from '../../components/ActivityList'
 import { primaryButton } from '../../components/PageHeader'
 import { SidePanel } from '../../components/SidePanel'
 import { api } from '../../lib/api'
 import { formatDateRange, todayIso } from '../../lib/format'
-import type { ProjectMember, Task, TaskPriority } from '../../lib/types'
+import type { ActivityPage, ProjectMember, Task, TaskPriority } from '../../lib/types'
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 const field =
@@ -46,9 +47,16 @@ export function TaskPanel({
   const assigneeName = members.find((m) => String(m.userId) === assigneeId)?.user.name
   const leave = checkLeave ? (availability.data?.leave ?? []) : []
 
+  // This task's history (newest first)
+  const history = useQuery({
+    queryKey: ['activity', 'task', task.id],
+    queryFn: ({ signal }) => api<ActivityPage>(`/tasks/${task.id}/activity?pageSize=20`, { signal }),
+  })
+
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    void queryClient.invalidateQueries({ queryKey: ['activity'] })
   }
 
   const save = useMutation({
@@ -158,6 +166,13 @@ export function TaskPanel({
           </div>
         )}
       </form>
+
+      <section aria-labelledby="task-history" className="mt-8 border-t border-line pt-5">
+        <h3 id="task-history" className="mb-3 text-sm font-semibold">
+          History
+        </h3>
+        {history.data ? <ActivityList entries={history.data.activity} /> : <p className="text-sm text-muted">Loading…</p>}
+      </section>
     </SidePanel>
   )
 }

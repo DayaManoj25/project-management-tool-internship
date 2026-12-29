@@ -29,7 +29,14 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 15: Leave management API
 - [x] Step 16: Leave pages, "assignee on leave" warning, who is out this week
 
-**Phase 2 complete.** Next: Phase 3 (real-time updates, notifications, background jobs, activity log, attachments).
+**Phase 2 complete.** Phase 3 (real-time, notifications, polish):
+
+- [x] Step 17: Activity log (audit trail) and internal event bus
+- [ ] Step 18: Notifications
+- [ ] Step 19: Live updates (Socket.IO)
+- [ ] Step 20: Background worker (BullMQ)
+- [ ] Step 21: File attachments
+- [ ] Step 22: Polish (API docs, security headers, screenshots)
 
 ## Quick start
 
@@ -160,6 +167,9 @@ Base URL: `/api/v1`. Errors always use one format:
 | POST | `/teams/:id/members` | Bearer, **ADMIN** | Add `{ userId, designation, reportsToUserId? }` (one team per person) |
 | PATCH / DELETE | `/teams/:id/members/:userId` | Bearer, **ADMIN** | Change designation or manager (no loops) / remove (not the lead) |
 | GET | `/org-chart` | Bearer | The whole reporting tree (recursive CTE) |
+| GET | `/activity?page=&pageSize=` | Bearer | Recent changes in your projects (admins: all), newest first |
+| GET | `/projects/:id/activity` | Bearer, member | A project's history |
+| GET | `/tasks/:id/activity` | Bearer, member | A task's history (kept after the task is deleted, in the project feed) |
 | GET | `/leave-types` | Bearer | Leave types and their yearly allowance (working days) |
 | POST | `/leave-requests` | Bearer | Apply `{ leaveTypeId, startDate, endDate, reason? }` (dates `YYYY-MM-DD`) |
 | GET | `/leave-requests?view=mine\|team&status=&page=` | Bearer | `mine` = your requests; `team` = your direct reports' (admins: everyone else) |
@@ -218,6 +228,13 @@ Two layers:
 - The **org chart** is one `WITH RECURSIVE` query: it starts from people who report to nobody and walks down one level per round. The flat rows are then turned into a tree.
 - **No reporting loops:** a database `CHECK` constraint forbids reporting to yourself. Longer loops (A → B → A) are refused by checking everyone below a person (another recursive query), inside a serializable transaction, so two admins can't create a loop at the same moment.
 - Reading teams is open to everyone (company directory). Changing them is **admin only**.
+
+### Activity log and events
+
+- **Activity log:** one `activity_logs` row per meaningful change (project created/edited/archived, members added/changed/removed, tasks created/edited/moved/deleted, comments added/deleted), with "from → to" details and **name snapshots**, so entries still read correctly after renames or deletions.
+- **Written in the same transaction as the change:** if the change rolls back, or is retried after a serialization conflict, its entry does too. History can never miss or invent a change. A concurrency test proves a retried move is logged once.
+- `project_id` and `task_id` are copied onto each row so feeds are one indexed query. `task_id` has **no foreign key**, so a deleted task's history stays readable.
+- **Event bus** (`src/events/bus.ts`): after a commit, services publish events (`task.assigned`, `comment.added`, `leave.requested`, `leave.decided`). Subscribers (notifications, live updates) react without the services knowing about them. A failing subscriber is logged and never fails the request.
 
 ### Leave management
 

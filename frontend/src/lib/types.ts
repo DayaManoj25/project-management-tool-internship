@@ -177,3 +177,25 @@ export interface TaskWarning {
   message: string
   leave: { startDate: string; endDate: string }[]
 }
+
+// ---- Activity log (Phase 3) ----
+
+export interface ActivityEntry {
+  id: number
+  action: string // "task.created", "task.moved", "comment.added", "member.added"...
+  entityType: 'project' | 'member' | 'task' | 'comment'
+  entityId: number
+  projectId: number
+  taskId: number | null
+  metadata: Record<string, unknown> // details with name snapshots, see activity.ts
+  createdAt: string
+  actor: UserSummary | null // null if that user was deleted later
+  project: { id: number; name: string }
+}
+
+export interface ActivityPage {
+  activity: ActivityEntry[]
+  page: number
+  pageSize: number
+  total: number
+}

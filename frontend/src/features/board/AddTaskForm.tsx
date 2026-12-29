@@ -28,6 +28,7 @@ export function AddTaskForm({
       // Mark the board's data (and the dashboard's counts) as outdated -> refetched
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      void queryClient.invalidateQueries({ queryKey: ['activity'] })
     },
   })
 
