@@ -62,6 +62,10 @@ describe('useProjectChannel', () => {
     send({ kind: 'comment.added', taskId: 5 })
     expect(keys()).toContain('["comments",5]')
 
+    send({ kind: 'attachment.added', taskId: 5 })
+    expect(keys()).toContain('["attachments",5]')
+    expect(keys()).not.toContain('["comments",5]')
+
     send({ kind: 'member.removed' }) // members and roles live in the project data
     expect(keys()).toContain('["project",1]')
   })

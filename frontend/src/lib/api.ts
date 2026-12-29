@@ -83,22 +83,26 @@ export function refreshAccessToken(): Promise<string | null> {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
-  body?: unknown
+  body?: unknown // an object (sent as JSON) or FormData (a file upload)
   signal?: AbortSignal
 }
 
-// api<T>('/projects') -> parsed JSON typed as T. Throws ApiError on failure.
-export async function api<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
+// Sends the request; on a 401 refreshes the token once and repeats it.
+// Shared by api() (JSON answers) and apiBlob() (file downloads).
+async function request(path: string, { method = 'GET', body, signal }: RequestOptions): Promise<Response> {
+  // FormData: the browser sets "multipart/form-data; boundary=..." itself,
+  // so we must NOT set a Content-Type (or the boundary would be missing)
+  const isForm = body instanceof FormData
   const send = () =>
     fetch(`/api/v1${path}`, {
       method,
       signal,
       credentials: 'same-origin',
       headers: {
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(body !== undefined && !isForm && { 'Content-Type': 'application/json' }),
         ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
 
   let res = await send()
@@ -114,8 +118,20 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: Req
   }
 
   if (!res.ok) throw await toApiError(res)
+  return res
+}
+
+// api<T>('/projects') -> parsed JSON typed as T. Throws ApiError on failure.
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await request(path, options)
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
+}
+
+// A file download as a Blob. (A plain <a href> link can't send our
+// Authorization header: the token lives in memory, not in a cookie.)
+export async function apiBlob(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<Blob> {
+  return (await request(path, { signal })).blob()
 }
 
 // ---- Auth calls ----

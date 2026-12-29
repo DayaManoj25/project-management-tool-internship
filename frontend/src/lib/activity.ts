@@ -50,6 +50,10 @@ export function describeActivity(entry: Pick<ActivityEntry, 'action' | 'metadata
       return `commented on ${q(m.taskTitle)}: ${q(m.excerpt)}`
     case 'comment.deleted':
       return `deleted a comment on ${q(m.taskTitle)}`
+    case 'attachment.added':
+      return `attached ${q(m.filename)} to ${q(m.taskTitle)}`
+    case 'attachment.deleted':
+      return `removed ${q(m.filename)} from ${q(m.taskTitle)}`
     case 'project.created':
       return 'created the project'
     case 'project.updated': {

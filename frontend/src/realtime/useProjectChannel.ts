@@ -37,6 +37,7 @@ export function useProjectChannel(projectId: number | null) {
         invalidate(['projects'])
       }
       if (!kind || kind.startsWith('comment.')) invalidate(event?.taskId ? ['comments', event.taskId] : ['comments'])
+      if (!kind || kind.startsWith('attachment.')) invalidate(event?.taskId ? ['attachments', event.taskId] : ['attachments'])
     }
 
     // The server forgets our channels when the connection drops, so join

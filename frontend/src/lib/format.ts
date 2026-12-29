@@ -86,3 +86,31 @@ export const LEAVE_STATUS: Record<LeaveStatus, { label: string; className: strin
   REJECTED: { label: 'Rejected', className: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' },
   CANCELLED: { label: 'Cancelled', className: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' },
 }
+
+// File sizes for people: 532 B, 12.4 KB, 3.1 MB (1 KB = 1024 bytes)
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const kb = bytes / 1024
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`
+  const mb = kb / 1024
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+// The job schedules (cron patterns) in words, for the patterns we use:
+//   "0 8 * * *"   -> "Every day at 08:00"
+//   "0 7 * * 1-5" -> "Weekdays at 07:00"
+//   "5 0 1 1 *"   -> "Every year on 1 January at 00:05"
+// Anything else is shown as the raw pattern.
+export function describeCron(pattern: string): string {
+  const [min, hour, day, month, weekday] = pattern.split(' ')
+  if (!/^\d+$/.test(min ?? '') || !/^\d+$/.test(hour ?? '')) return pattern
+  const time = `${hour!.padStart(2, '0')}:${min!.padStart(2, '0')}`
+  if (day === '*' && month === '*' && weekday === '*') return `Every day at ${time}`
+  if (day === '*' && month === '*' && weekday === '1-5') return `Weekdays at ${time}`
+  if (/^\d+$/.test(day ?? '') && /^\d+$/.test(month ?? '') && weekday === '*' && MONTHS[Number(month) - 1]) {
+    return `Every year on ${Number(day)} ${MONTHS[Number(month) - 1]} at ${time}`
+  }
+  return pattern
+}

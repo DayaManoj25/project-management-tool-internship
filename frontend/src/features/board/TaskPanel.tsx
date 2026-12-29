@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ActivityList } from '../../components/ActivityList'
+import { AttachmentsSection } from './AttachmentsSection'
 import { CommentsSection } from './CommentsSection'
 import { primaryButton } from '../../components/PageHeader'
 import { SidePanel } from '../../components/SidePanel'
@@ -170,6 +171,8 @@ export function TaskPanel({
           </div>
         )}
       </form>
+
+      <AttachmentsSection taskId={task.id} projectId={projectId} members={members} readOnly={readOnly} />
 
       <CommentsSection taskId={task.id} projectId={projectId} members={members} readOnly={readOnly} />
 

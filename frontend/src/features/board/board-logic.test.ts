@@ -13,7 +13,7 @@ const task = (id: number, status: TaskStatus, position: number): Task => ({
   parentTaskId: null,
   assignee: null,
   labels: [],
-  _count: { subtasks: 0, comments: 0 },
+  _count: { subtasks: 0, comments: 0, attachments: 0 },
 })
 
 const board: Columns = { TODO: [1, 2, 3], IN_PROGRESS: [4], IN_REVIEW: [], DONE: [5] }

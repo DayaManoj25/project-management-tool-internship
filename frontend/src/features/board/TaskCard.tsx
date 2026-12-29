@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ListChecks, MessageSquare, UserRound } from 'lucide-react'
+import { ListChecks, MessageSquare, Paperclip, UserRound } from 'lucide-react'
 import { Avatar } from '../../components/Avatar'
 import { PRIORITY_STYLES, dueLabel } from '../../lib/format'
 import type { Task } from '../../lib/types'
@@ -75,6 +75,11 @@ export function TaskCard({ task, dragging = false, onOpen }: { task: Task; dragg
           {task._count.comments > 0 && (
             <span title="Comments" className="flex items-center gap-1 rounded-lg border border-line px-1.5 py-1">
               <MessageSquare size={12} aria-hidden /> {task._count.comments}
+            </span>
+          )}
+          {task._count.attachments > 0 && (
+            <span title="Attachments" className="flex items-center gap-1 rounded-lg border border-line px-1.5 py-1">
+              <Paperclip size={12} aria-hidden /> {task._count.attachments}
             </span>
           )}
           {task._count.subtasks > 0 && (

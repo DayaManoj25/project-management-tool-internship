@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, CalendarCheck, CalendarX, CalendarClock, MessageSquare, UserPlus } from 'lucide-react'
+import { AlarmClock, AtSign, Bell, CalendarCheck, CalendarClock, CalendarPlus, CalendarX, ListChecks, MessageSquare, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { SidePanel } from '../../components/SidePanel'
@@ -15,6 +15,9 @@ const ICONS: Record<string, typeof Bell> = {
   'leave.requested': CalendarClock,
   'leave.approved': CalendarCheck,
   'leave.rejected': CalendarX,
+  'task.overdue': AlarmClock,
+  'digest.daily': ListChecks,
+  'leave.balances_ready': CalendarPlus,
 }
 
 // The bell in the sidebar: unread count + a panel with the latest notifications.

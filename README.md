@@ -34,8 +34,8 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 17: Activity log (audit trail) and internal event bus
 - [x] Step 18: Notifications (and comments in the task panel)
 - [x] Step 19: Live updates (Socket.IO)
-- [ ] Step 20: Background worker (BullMQ)
-- [ ] Step 21: File attachments
+- [x] Step 20: Background worker (BullMQ)
+- [x] Step 21: File attachments
 - [ ] Step 22: Polish (API docs, security headers, screenshots)
 
 ## Quick start
@@ -117,12 +117,14 @@ Design notes:
 Browser ──► Nginx :80 ──┬── /            → React build (static files)
                         ├── /api/        → backend:4000 (Express)
                         └── /socket.io/  → backend:4000 (Socket.IO live updates)
-                                              │
-                                     ┌────────┴────────┐
-                                     ▼                 ▼
-                                 postgres:5432      redis:6379
-                                     ▲
-              migrate (one-off) ─────┘  migrations + seed, runs before backend
+                                              │      ▲ live updates via Redis
+                                     ┌────────┴──────┼──┐
+                                     ▼               │  ▼
+                                 postgres:5432    redis:6379 ◄── job queue (BullMQ)
+                                     ▲  ▲                ▲
+              migrate (one-off) ─────┘  └──── worker ────┘  background jobs (same image)
+                                                 │
+                         uploads volume ◄────────┴──── backend   task attachments
 ```
 
 ## API
@@ -172,6 +174,12 @@ Base URL: `/api/v1`. Errors always use one format:
 | GET | `/tasks/:id/activity` | Bearer, member | A task's history (kept after the task is deleted, in the project feed) |
 | GET | `/notifications?unreadOnly=&page=` | Bearer | Your notifications, newest first, with `unreadCount` |
 | POST | `/notifications/:id/read` / `read-all` | Bearer | Mark one (yours only) or all as read |
+| GET | `/tasks/:id/attachments` | Bearer, member | A task's files (name, type, size, uploader) |
+| POST | `/tasks/:id/attachments` | Bearer, member | Upload one file (`multipart/form-data`, field `file`): max 10 MB, allowed types only, checked by content; max 20 per task |
+| GET | `/tasks/:id/attachments/:attachmentId` | Bearer, member | Download (always as a file, never shown inline) |
+| DELETE | `/tasks/:id/attachments/:attachmentId` | Bearer, uploader / OWNER / admin | Delete the file and its record |
+| GET | `/admin/jobs` | Bearer, **admin** | Background job schedules (next run), counts and the latest runs with their results |
+| POST | `/admin/jobs/:name/run` | Bearer, **admin** | Queue a job now (`overdue-alerts`, `daily-digest`, `leave-balance-reset` `{ year? }`, `attachment-cleanup`); answers 202 |
 | GET | `/leave-types` | Bearer | Leave types and their yearly allowance (working days) |
 | POST | `/leave-requests` | Bearer | Apply `{ leaveTypeId, startDate, endDate, reason? }` (dates `YYYY-MM-DD`) |
 | GET | `/leave-requests?view=mine\|team&status=&page=` | Bearer | `mine` = your requests; `team` = your direct reports' (admins: everyone else) |
@@ -266,14 +274,44 @@ Changes appear for everyone at once, without a reload: a card moved, added, edit
 - **Reconnects:** rooms are forgotten on reconnect, so the board joins again and re-fetches once to catch up on anything missed while offline. A **Live / Reconnecting…** indicator (dot + text) sits in the board header.
 - **No flicker during your own drag:** while one of your card moves is still saving, incoming changes don't re-fetch the cards (the move re-fetches them when it finishes, including the other change).
 - **Graceful shutdown** closes all sockets first; otherwise the open WebSockets would keep the server alive until Docker force-kills it.
-- **Scaling note:** one backend instance today. With several, the Socket.IO **Redis adapter** would relay room messages between instances (Redis is already in the stack).
+- **Across processes (Redis adapter):** with `REDIS_URL` set, room messages go through Redis pub/sub. The background worker pushes notifications to browsers this way (with the Socket.IO **Redis emitter**), and several API instances would work too.
 
 | Direction | Message | Meaning |
 |---|---|---|
 | client → server | `project:join` `(projectId, ack)` | Join a board's room; `ack({ ok: true })` or `{ ok: false, error: 'NOT_FOUND' }` |
 | client → server | `project:leave` `(projectId)` | Leave it (board closed) |
-| server → client | `project:changed` `{ projectId, taskId, kind, actorId }` | Something on that board changed: `task.created/updated/moved/deleted`, `comment.added/updated/deleted`, `project.updated`, `member.added/updated/removed` |
+| server → client | `project:changed` `{ projectId, taskId, kind, actorId }` | Something on that board changed: `task.created/updated/moved/deleted`, `comment.added/updated/deleted`, `attachment.added/deleted`, `project.updated`, `member.added/updated/removed` |
 | server → client | `notifications:changed` | Your notifications changed (new one, or read in another tab) |
+
+### Background jobs (BullMQ worker)
+
+A separate **worker** container (same image as the backend, command `node dist/src/worker.js`) runs scheduled jobs from a **BullMQ queue in Redis**. Slow or periodic work never slows down API requests, and a crashing job can't take the API down.
+
+| Job | When (default, UTC) | What it does |
+|---|---|---|
+| `overdue-alerts` | daily 08:00 | Notifies each assignee about their tasks past the due date (not done, active projects) |
+| `daily-digest` | weekdays 07:00 | One summary per person: overdue, due today, due in the next 7 days. One SQL query (`GROUP BY` with `COUNT(*) FILTER`) |
+| `leave-balance-reset` | 1 January 00:05 | Creates everyone's leave balances for the new year (rows booked in advance are kept) and tells them |
+| `attachment-cleanup` | daily 03:30 | Deletes stored files no attachment row points to (older than an hour) and abandoned uploads |
+
+- **Idempotent (safe to run twice):** job systems deliver *at least once*: a retry after a crash, or a manual run on top of the scheduled one. Notifications carry a unique **dedupe key** (`task.overdue:<task>:<due date>`, `digest.daily:<user>:<date>`, …) and are inserted with `ON CONFLICT DO NOTHING`; balances use `skipDuplicates` too. Only notifications really created are announced.
+- **Retries:** 3 attempts with exponential backoff (10 s, 20 s, 40 s). Old results are trimmed (last 50 completed, 100 failed).
+- **Schedules are upserted** on worker start: restarts or several workers never duplicate them, and a changed cron in `.env` replaces the old one. Patterns are configurable (`OVERDUE_ALERTS_CRON`, …, `JOBS_TIMEZONE`).
+- **People on leave** get no overdue alerts or digest; the alert waits for their first day back (its key is still unused).
+- **Live from another process:** the worker publishes "notifications changed" into Redis with the Socket.IO emitter; the API's Redis adapter delivers it to the user's open tabs.
+- **Least privilege:** the worker only receives the settings it uses (database, Redis, schedules). It never gets the token-signing secret.
+- **Graceful shutdown:** the worker finishes its current job before exiting.
+- **Admin page** (`/admin/jobs`, admins only): schedules in words ("Weekdays at 07:00") with the next run, a **Run now** button per job, and the latest runs with their results or errors.
+
+### File attachments
+
+- **Stored on a Docker volume** (`uploads`, shared by backend and worker), each file under a **random UUID**. The original name is only stored in the database and displayed; it's never used as a path, so `../../etc/passwd` tricks and name clashes are impossible.
+- **Allowlist, checked by content:** png, jpg, gif, webp, pdf, zip, docx, xlsx, pptx, txt/log, csv, md. The extension must be allowed **and** the file's first bytes (its signature, e.g. `%PDF-`) must match it; text files must be valid UTF-8 without NUL bytes. No SVG or HTML (they can contain scripts). The stored type comes from this check, never from the browser.
+- **Limits:** 10 MB per file (enforced while the upload streams to disk with multer; Nginx allows 11 MB for the form around it), 20 files per task.
+- **Permission before upload:** the permission check runs before the body is read, so no file is stored for someone who may not upload. Refused uploads leave nothing behind.
+- **Safe downloads:** `Content-Disposition: attachment` (always "save as", never opened as a page), the detected `Content-Type`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, no-store`. A file is only reachable through its own task.
+- **Files never outlive their rows for long:** a file is moved into storage before its row is saved (and removed if saving fails); deleting an attachment or a task deletes its files right away; the nightly cleanup job catches anything left after a crash.
+- **Frontend:** an **Attachments** section in the task panel (attach, download, delete), a 📎 count on cards, client-side checks before uploading. Downloads are fetched with the access token (a plain link can't send it) and handed to the browser as a temporary blob URL.
 
 ### Leave management
 
@@ -308,11 +346,12 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 | `/login` | Log in; afterwards returns you to the page you originally asked for |
 | `/` | Dashboard: totals, tasks-by-status chart (with a table view), progress per project, overdue tasks |
 | `/projects` | Your projects (archived ones are marked) |
-| `/projects/:id` | Kanban board: search, "Me" and priority filters; drag cards within and between columns (mouse or keyboard); add tasks; click a title to edit a task (warns **before saving** if the assignee is on leave before the due date); archived projects are read-only |
+| `/projects/:id` | Kanban board: search, "Me" and priority filters; drag cards within and between columns (mouse or keyboard); add tasks; click a title to edit a task (warns **before saving** if the assignee is on leave before the due date), with its attachments, comments and history; archived projects are read-only |
 | `/teams` | Teams with their lead and size |
 | `/teams/:id` | Team Board: a card per member (designation, manager, status, workload); click a card to see their tasks |
 | `/org-chart` | The reporting tree, level by level |
 | `/leave` | Balances per type (this or next year), request leave with a live working-day count, your requests (cancel when allowed), and an **Approvals** tab for managers |
+| `/admin/jobs` | **Admins only:** background job schedules, Run now, latest runs |
 
 - **Tokens:** the access token lives only in memory (not `localStorage`, which any injected script could read). On page load, the httpOnly refresh cookie gets a new one, so a reload keeps you logged in.
 - **Automatic refresh:** a 401 from the API triggers one refresh and a retry. Parallel 401s share **one** refresh request ("single flight"). This matters because the backend rotates refresh tokens and treats a reused one as theft (React's StrictMode also runs startup effects twice in development).
@@ -328,7 +367,7 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 
 | Job | What it checks |
 |---|---|
-| **Backend** | `npm ci`, Prisma client generation, typecheck, all API tests with coverage against a real Postgres 16 service container |
+| **Backend** | `npm ci`, Prisma client generation, typecheck, all API tests with coverage against real Postgres 16 and Redis 7 service containers |
 | **Frontend** | `npm ci`, lint (oxlint), Vitest tests, production build (includes `tsc -b`) |
 | **Docker** | Builds the production images, starts the whole stack with Compose, waits for the API through Nginx, then smoke-tests it: the SPA is served, deep links work, a demo user can log in and load the dashboard, and live updates work through Nginx (WebSocket upgrade, real token accepted, fake token refused: [`scripts/smoke-live-updates.sh`](scripts/smoke-live-updates.sh)) |
 

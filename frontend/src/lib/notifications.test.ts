@@ -29,4 +29,20 @@ describe('describeNotification', () => {
       href: '/leave',
     })
   })
+
+  it('describes the background jobs\' notifications', () => {
+    expect(describeNotification({ type: 'task.overdue', payload: { taskId: 9, projectId: 1, title: 'Fix login', daysOverdue: 1 } })).toEqual({
+      text: '“Fix login” is overdue by 1 day',
+      href: '/projects/1?task=9',
+    })
+    expect(describeNotification({ type: 'task.overdue', payload: { taskId: 9, projectId: 1, title: 'Fix login', daysOverdue: 3 } }).text).toBe('“Fix login” is overdue by 3 days')
+    // only the counts that aren't zero
+    expect(describeNotification({ type: 'digest.daily', payload: { overdue: 2, dueToday: 0, dueSoon: 1, open: 5 } })).toEqual({
+      text: 'Your tasks today: 2 overdue, 1 due in the next 7 days',
+      href: '/',
+    })
+    expect(
+      describeNotification({ type: 'leave.balances_ready', payload: { year: 2031, balances: [{ leaveType: 'Sick', total: 10 }, { leaveType: 'Vacation', total: 20 }] } }),
+    ).toEqual({ text: 'Your 2031 leave balances are ready: Sick 10 days, Vacation 20 days', href: '/leave' })
+  })
 })

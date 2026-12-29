@@ -10,7 +10,7 @@ import { setAccessToken } from './lib/api'
 // machine's locale ("Dec 29" in en-US, "29 Dec" in en-IN), so tests must not hard-code it.
 import { formatDateRange, formatDueDate, todayIso } from './lib/format'
 import { ThemeProvider } from './theme/ThemeProvider'
-import type { Dashboard, LeaveRequest, OrgNode, ProjectDetail, ProjectListItem, Task, TeamBoard, User } from './lib/types'
+import type { Attachment, Dashboard, JobsOverview, LeaveRequest, OrgNode, ProjectDetail, ProjectListItem, Task, TeamBoard, User } from './lib/types'
 import { fakeBackend, json } from './test/fake-backend'
 import { lastSocket } from './test/fake-socket'
 
@@ -48,7 +48,7 @@ const card = (id: number, title: string, status: Task['status']): Task => ({
   parentTaskId: null,
   assignee: { id: 4, name: 'Leo Martins', avatarUrl: null },
   labels: [{ id: 1, name: 'bug', color: '#d73a4a' }],
-  _count: { subtasks: 0, comments: 2 },
+  _count: { subtasks: 0, comments: 2, attachments: 0 },
 })
 
 function renderApp(path = '/') {
@@ -813,5 +813,127 @@ describe('live updates', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(socket.connectCalls).toBe(3)
     expect(backend.count('POST', '/auth/refresh')).toBe(3)
+  })
+})
+
+describe('attachments', () => {
+  const doc: Attachment = {
+    id: 5,
+    filename: 'Design spec.pdf',
+    mimeType: 'application/pdf',
+    size: 245_760,
+    createdAt: new Date().toISOString(),
+    uploadedBy: { id: 4, name: 'Leo Martins', avatarUrl: null },
+  }
+  function routes(attachments: Attachment[] = [doc]) {
+    return {
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      'GET /projects/1': () =>
+        json(200, {
+          project: {
+            ...website,
+            members: [{ userId: 4, projectRole: 'MEMBER', user: { id: 4, name: 'Leo Martins', avatarUrl: null, email: 'leo@teamflow.example' } }],
+            _count: { tasks: 1 },
+          },
+        }),
+      'GET /projects/1/tasks': () => json(200, { tasks: [{ ...card(1, 'Fix login bug', 'TODO'), _count: { subtasks: 0, comments: 0, attachments: attachments.length } }] }),
+      'GET /tasks/1/activity?pageSize=20': () => json(200, emptyActivity),
+      'GET /tasks/1/comments': () => json(200, { comments: [] }),
+      'GET /tasks/1/attachments': () => json(200, { attachments }),
+    }
+  }
+
+  it('lists files, uploads one as a form, downloads with the token and deletes your own', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    // jsdom has no object URLs: provide them so the download can run
+    const createObjectURL = vi.fn(() => 'blob:fake')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+    const backend = fakeBackend({
+      ...routes(),
+      'POST /tasks/1/attachments': () => json(201, { attachment: { ...doc, id: 6, filename: 'notes.txt' } }),
+      'GET /tasks/1/attachments/5': () => new Response('%PDF-1.7', { status: 200 }),
+      'DELETE /tasks/1/attachments/5': () => json(204, null),
+    })
+    renderApp('/projects/1?task=1')
+
+    const panel = await screen.findByRole('dialog', { name: 'Task details' })
+    expect(await within(panel).findByText('Design spec.pdf')).toBeInTheDocument()
+    expect(within(panel).getByText(/240 KB · Leo Martins/)).toBeInTheDocument()
+    expect(screen.getByTitle('Attachments')).toHaveTextContent('1') // paperclip count on the card
+
+    await user.upload(within(panel).getByLabelText('Choose a file to attach'), new File(['hello'], 'notes.txt', { type: 'text/plain' }))
+    const post = backend.calls.find((c) => c.method === 'POST' && c.path === '/tasks/1/attachments')!
+    expect(post.init.body).toBeInstanceOf(FormData)
+    expect(((post.init.body as FormData).get('file') as File).name).toBe('notes.txt')
+    expect(new Headers(post.init.headers).get('Content-Type')).toBeNull() // the browser adds the multipart boundary
+
+    await user.click(within(panel).getByRole('button', { name: 'Download Design spec.pdf' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalled())
+    const get = backend.calls.find((c) => c.path === '/tasks/1/attachments/5' && c.method === 'GET')!
+    expect(new Headers(get.init.headers).get('Authorization')).toBe('Bearer token')
+
+    await user.click(within(panel).getByRole('button', { name: 'Delete Design spec.pdf' }))
+    await waitFor(() => expect(backend.count('DELETE', '/tasks/1/attachments/5')).toBe(1))
+  })
+
+  it('refuses files that are too big or of a type the server does not take, before uploading', async () => {
+    const user = userEvent.setup({ applyAccept: false }) // let the test pick any file, like drag and drop could
+    const backend = fakeBackend(routes([]))
+    renderApp('/projects/1?task=1')
+    const panel = await screen.findByRole('dialog', { name: 'Task details' })
+    const input = await within(panel).findByLabelText('Choose a file to attach')
+
+    await user.upload(input, new File(['<script>'], 'page.html', { type: 'text/html' }))
+    expect(within(panel).getByRole('alert')).toHaveTextContent('“page.html” can\'t be attached')
+
+    const big = new File(['x'], 'video.zip', { type: 'application/zip' })
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
+    await user.upload(input, big)
+    expect(within(panel).getByRole('alert')).toHaveTextContent('“video.zip” is 11 MB; the limit is 10 MB.')
+    expect(backend.count('POST', '/tasks/1/attachments')).toBe(0)
+  })
+})
+
+describe('background jobs page', () => {
+  const admin: User = { ...leo, id: 1, name: 'Ada Admin', email: 'admin@teamflow.example', role: 'ADMIN' }
+  const overview: JobsOverview = {
+    schedules: [
+      { name: 'overdue-alerts', pattern: '0 8 * * *', timezone: 'UTC', nextRunAt: '2026-12-30T08:00:00.000Z' },
+      { name: 'leave-balance-reset', pattern: '5 0 1 1 *', timezone: 'UTC', nextRunAt: '2027-01-01T00:05:00.000Z' },
+    ],
+    counts: { waiting: 0, active: 0, delayed: 0, completed: 1, failed: 0 },
+    recent: [
+      { id: '7', name: 'overdue-alerts', state: 'completed', attempts: 1, createdAt: new Date().toISOString(), finishedAt: new Date().toISOString(), result: { overdueTasks: 3, notified: 2 }, error: null },
+    ],
+  }
+
+  it('shows admins the schedules and latest runs, and runs a job on request', async () => {
+    const user = userEvent.setup()
+    const backend = fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: admin }),
+      ...projectRoutes,
+      'GET /admin/jobs': () => json(200, overview),
+      'POST /admin/jobs/overdue-alerts/run': () => json(202, { job: { id: '8', name: 'overdue-alerts' } }),
+    })
+    renderApp('/projects')
+    await user.click(await screen.findByRole('link', { name: 'Background jobs' }))
+
+    expect(await screen.findByText('Every day at 08:00')).toBeInTheDocument()
+    expect(screen.getByText('Every year on 1 January at 00:05')).toBeInTheDocument()
+    expect(screen.getByText('overdue tasks 3 · notified 2')).toBeInTheDocument()
+    expect(screen.getByText('Done')).toBeInTheDocument() // state in words, not only a colour
+
+    await user.click(screen.getByRole('button', { name: 'Run Overdue alerts now' }))
+    await waitFor(() => expect(backend.count('POST', '/admin/jobs/overdue-alerts/run')).toBe(1))
+  })
+
+  it('does not show the link to members', async () => {
+    fakeBackend({ 'POST /auth/refresh': () => json(200, { accessToken: 'token' }), 'GET /auth/me': () => json(200, { user: leo }), ...projectRoutes })
+    renderApp('/projects')
+    await screen.findByText('Website Redesign')
+    expect(screen.queryByRole('link', { name: 'Background jobs' })).not.toBeInTheDocument()
   })
 })

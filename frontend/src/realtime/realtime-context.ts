@@ -12,6 +12,8 @@ export type ProjectChangeKind =
   | 'comment.added'
   | 'comment.updated'
   | 'comment.deleted'
+  | 'attachment.added'
+  | 'attachment.deleted'
   | 'project.updated'
   | 'member.added'
   | 'member.updated'

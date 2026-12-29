@@ -72,7 +72,7 @@ export interface Task {
   parentTaskId: number | null
   assignee: UserSummary | null
   labels: Label[]
-  _count: { subtasks: number; comments: number }
+  _count: { subtasks: number; comments: number; attachments: number }
 }
 
 // GET /dashboard (active projects you belong to; board cards only, no subtasks)
@@ -204,7 +204,7 @@ export interface ActivityPage {
 
 export interface AppNotification {
   id: number
-  type: string // "task.assigned", "comment.mention", "comment.on_your_task", "leave.requested", "leave.approved", "leave.rejected"
+  type: string // "task.assigned", "comment.mention", "comment.on_your_task", "leave.requested", "leave.approved", "leave.rejected", "task.overdue", "digest.daily", "leave.balances_ready"
   payload: Record<string, unknown>
   read: boolean
   createdAt: string
@@ -224,4 +224,29 @@ export interface TaskComment {
   body: string
   createdAt: string
   user: UserSummary
+}
+
+// ---- Background jobs (admins) ----
+export interface JobsOverview {
+  schedules: { name: string; pattern: string | null; timezone: string | null; nextRunAt: string | null }[]
+  counts: Record<'waiting' | 'active' | 'delayed' | 'completed' | 'failed', number>
+  recent: {
+    id: string
+    name: string
+    state: 'completed' | 'failed' | 'active' | 'waiting' | 'delayed' | 'prioritized' | 'waiting-children' | 'unknown'
+    attempts: number
+    createdAt: string
+    finishedAt: string | null
+    result: Record<string, unknown> | null
+    error: string | null
+  }[]
+}
+
+export interface Attachment {
+  id: number
+  filename: string
+  mimeType: string
+  size: number
+  createdAt: string
+  uploadedBy: { id: number; name: string; avatarUrl: string | null } | null
 }

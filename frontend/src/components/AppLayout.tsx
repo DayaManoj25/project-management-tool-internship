@@ -1,4 +1,4 @@
-import { CalendarDays, FolderKanban, LayoutDashboard, LogOut, Network, Users } from 'lucide-react'
+import { CalendarDays, FolderKanban, LayoutDashboard, LogOut, Network, Timer, Users } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/auth-context'
 import { NotificationsBell } from '../features/notifications/NotificationsBell'
@@ -13,6 +13,8 @@ const NAV = [
   { to: '/org-chart', label: 'Org chart', icon: Network },
   { to: '/leave', label: 'Leave', icon: CalendarDays },
 ]
+// Only admins see this one (the API checks too: it answers 403 to anyone else)
+const ADMIN_NAV = [{ to: '/admin/jobs', label: 'Background jobs', icon: Timer }]
 
 // The frame around every logged-in page: a slim icon rail on the left
 // (navigation on top, theme / log out / you at the bottom) and the page.
@@ -27,7 +29,7 @@ export function AppLayout() {
           <Logo />
         </div>
         <nav aria-label="Main" className="flex flex-col items-center gap-2">
-          {NAV.map(({ to, label, icon: Icon }) => (
+          {(user?.role === 'ADMIN' ? [...NAV, ...ADMIN_NAV] : NAV).map(({ to, label, icon: Icon }) => (
             // NavLink knows whether its page is the current one (isActive).
             // Icon-only buttons need a text name for screen readers: aria-label.
             <NavLink
