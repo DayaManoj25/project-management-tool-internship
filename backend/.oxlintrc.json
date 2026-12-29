@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "node", "import"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/require-array-sort-compare": "error",
+    "oxc/no-async-endpoint-handlers": "off",
+    "eslint/no-underscore-dangle": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "import/no-named-as-default-member": "off",
+    "eslint/no-shadow": "off",
+    "typescript/consistent-return": "off"
+  },
+  "ignorePatterns": ["src/generated/**", "dist/**", "coverage/**"]
+}

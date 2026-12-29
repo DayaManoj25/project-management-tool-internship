@@ -67,6 +67,21 @@ function connectionError(code: 'UNAUTHORIZED' | 'INVALID_ACCESS_TOKEN', message:
   return Object.assign(new Error(message), { data: { code } });
 }
 
+// Who is connecting? Throws a connectionError to refuse.
+async function checkHandshake(token: unknown): Promise<SocketData> {
+  if (typeof token !== 'string') throw connectionError('UNAUTHORIZED', 'Missing access token');
+  let payload;
+  try {
+    payload = verifyAccessToken(token);
+  } catch {
+    // The client reacts to this code by refreshing its token and reconnecting
+    throw connectionError('INVALID_ACCESS_TOKEN', 'Invalid or expired access token');
+  }
+  const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true } });
+  if (!user) throw connectionError('UNAUTHORIZED', 'User no longer exists');
+  return { userId: user.id, tokenExpiresAt: payload.exp * 1000 };
+}
+
 const isId = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 
 // forwardBusEvents: false lets a test act as an API instance that DIDN'T
@@ -89,32 +104,23 @@ export function attachRealtime(httpServer: HttpServer, { forwardBusEvents = true
   // That also rules out "cross-site WebSocket hijacking": WebSockets ignore
   // CORS, so if we trusted cookies, any website could open a socket with the
   // visitor's cookies attached. A token it can't read gives it nothing.
-  io.use(async (socket, next) => {
-    const token: unknown = socket.handshake.auth?.token;
-    if (typeof token !== 'string') return next(connectionError('UNAUTHORIZED', 'Missing access token'));
-
-    let payload;
-    try {
-      payload = verifyAccessToken(token);
-    } catch {
-      // The client reacts to this code by refreshing its token and reconnecting
-      return next(connectionError('INVALID_ACCESS_TOKEN', 'Invalid or expired access token'));
-    }
-    // Socket.IO does not catch errors thrown by an async middleware: the
-    // connection would just hang. So a failing lookup (database down) must be
-    // handed to next() explicitly, which refuses the connection.
-    let user;
-    try {
-      user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true } });
-    } catch (err) {
-      logger.error({ err }, 'Live updates: user lookup failed');
-      return next(new Error('Server error'));
-    }
-    if (!user) return next(connectionError('UNAUTHORIZED', 'User no longer exists'));
-
-    socket.data.userId = user.id;
-    socket.data.tokenExpiresAt = payload.exp * 1000;
-    next();
+  //
+  // Socket.IO does not catch errors from an ASYNC middleware: a rejected
+  // promise would leave the connection hanging. So the middleware itself is a
+  // normal function, and EVERY outcome of the async check, including an
+  // unexpected error like "database down", is handed to next().
+  io.use((socket, next) => {
+    checkHandshake(socket.handshake.auth?.token).then(
+      (data) => {
+        Object.assign(socket.data, data);
+        next();
+      },
+      (err: Error & { data?: unknown }) => {
+        if (err.data) return next(err); // a refusal we chose (bad token, deleted user)
+        logger.error({ err }, 'Live updates: handshake check failed');
+        next(new Error('Server error'));
+      },
+    );
   });
 
   io.on('connection', (socket) => {

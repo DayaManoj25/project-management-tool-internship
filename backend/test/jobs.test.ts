@@ -198,7 +198,7 @@ describe('the queue (Redis + worker)', () => {
     await scheduleJobs(queue);
     await scheduleJobs(queue); // a restart
     const schedules = await queue.getJobSchedulers();
-    expect(schedules.map((s) => [s.key, s.pattern]).sort()).toEqual([
+    expect(schedules.map((s) => [s.key, s.pattern]).sort((a, b) => a.join().localeCompare(b.join()))).toEqual([
       ['attachment-cleanup', '30 3 * * *'],
       ['daily-digest', '0 7 * * 1-5'],
       ['leave-balance-reset', '5 0 1 1 *'],

@@ -155,7 +155,7 @@ describe('refresh token flow', () => {
     const rows = await prisma.refreshToken.findMany();
 
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.tokenHash).not.toBe(cookie);
+    expect(rows[0].tokenHash).not.toBe(cookie);
   });
 
   it('detects reuse of an old (rotated) token and revokes ALL sessions of that user', async () => {

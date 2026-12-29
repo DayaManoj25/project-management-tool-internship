@@ -7,10 +7,10 @@
 export function extractMentions(text: string): string[] {
   const handles = new Set<string>();
   for (const match of text.matchAll(/(?<![\w.])@([a-z0-9][a-z0-9._-]{0,63})/gi)) {
-    handles.add(match[1]!.replace(/[._-]+$/, '').toLowerCase()); // "@leo." at a sentence end -> "leo"
+    handles.add(match[1].replace(/[._-]+$/, '').toLowerCase()); // "@leo." at a sentence end -> "leo"
   }
   return [...handles];
 }
 
 // "leo@teamflow.example" -> "leo"
-export const handleOf = (email: string) => email.split('@')[0]!.toLowerCase();
+export const handleOf = (email: string) => email.split('@')[0].toLowerCase();

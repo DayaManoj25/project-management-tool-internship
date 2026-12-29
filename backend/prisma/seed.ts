@@ -31,7 +31,7 @@ function random(): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
 
 // Date helper: "today + n days" (negative = in the past -> overdue tasks)
 function daysFromToday(n: number): Date {
@@ -110,7 +110,7 @@ async function main() {
   const engineering = await prisma.workspace.create({
     data: {
       name: 'Engineering',
-      ownerId: maya!.id,
+      ownerId: maya.id,
       labels: {
         // "Nested create": Prisma inserts the labels and links them in one call
         create: [
@@ -126,7 +126,7 @@ async function main() {
   const marketing = await prisma.workspace.create({
     data: {
       name: 'Marketing',
-      ownerId: omar!.id,
+      ownerId: omar.id,
       labels: {
         create: [
           { name: 'content', color: '#fbca04' },
@@ -140,10 +140,10 @@ async function main() {
 
   // --- Projects with members and tasks ------------------------------------
   const projectSpecs = [
-    { ws: engineering, name: 'Website Redesign', description: 'New marketing site and design system.', owner: maya!, team: engineeringTeam.slice(0, 4), taskCount: 14, archived: false },
-    { ws: engineering, name: 'Mobile App', description: 'First version of the TeamFlow mobile app.', owner: maya!, team: engineeringTeam.slice(2, 6), taskCount: 12, archived: false },
-    { ws: engineering, name: 'Legacy Cleanup', description: 'Old internal tools (archived).', owner: maya!, team: engineeringTeam.slice(0, 2), taskCount: 4, archived: true },
-    { ws: marketing, name: 'Product Launch Campaign', description: 'Q1 launch: content, ads and emails.', owner: omar!, team: marketingTeam, taskCount: 10, archived: false },
+    { ws: engineering, name: 'Website Redesign', description: 'New marketing site and design system.', owner: maya, team: engineeringTeam.slice(0, 4), taskCount: 14, archived: false },
+    { ws: engineering, name: 'Mobile App', description: 'First version of the TeamFlow mobile app.', owner: maya, team: engineeringTeam.slice(2, 6), taskCount: 12, archived: false },
+    { ws: engineering, name: 'Legacy Cleanup', description: 'Old internal tools (archived).', owner: maya, team: engineeringTeam.slice(0, 2), taskCount: 4, archived: true },
+    { ws: marketing, name: 'Product Launch Campaign', description: 'Q1 launch: content, ads and emails.', owner: omar, team: marketingTeam, taskCount: 10, archived: false },
   ];
 
   const statuses = [TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.IN_REVIEW, TaskStatus.DONE];
@@ -275,20 +275,20 @@ async function main() {
     }
   }
 
-  await createTeam('Leadership', ava!, 'Head of Operations', null, [
-    { user: maya!, designation: 'Engineering Manager', reportsTo: ava!.id },
-    { user: omar!, designation: 'Marketing Manager', reportsTo: ava!.id },
+  await createTeam('Leadership', ava, 'Head of Operations', null, [
+    { user: maya, designation: 'Engineering Manager', reportsTo: ava.id },
+    { user: omar, designation: 'Marketing Manager', reportsTo: ava.id },
   ]);
-  await createTeam('Engineering', hana!, 'Engineering Team Lead', maya!.id, [
-    { user: leo!, designation: 'Frontend Engineer', reportsTo: hana!.id },
-    { user: priya!, designation: 'Backend Engineer', reportsTo: hana!.id },
-    { user: sam!, designation: 'Full-stack Engineer', reportsTo: hana!.id },
-    { user: diego!, designation: 'QA Engineer', reportsTo: hana!.id },
-    { user: zara!, designation: 'UX Designer', reportsTo: hana!.id },
+  await createTeam('Engineering', hana, 'Engineering Team Lead', maya.id, [
+    { user: leo, designation: 'Frontend Engineer', reportsTo: hana.id },
+    { user: priya, designation: 'Backend Engineer', reportsTo: hana.id },
+    { user: sam, designation: 'Full-stack Engineer', reportsTo: hana.id },
+    { user: diego, designation: 'QA Engineer', reportsTo: hana.id },
+    { user: zara, designation: 'UX Designer', reportsTo: hana.id },
   ]);
-  await createTeam('Marketing', noah!, 'Marketing Team Lead', omar!.id, [
-    { user: ines!, designation: 'Content Strategist', reportsTo: noah!.id },
-    { user: ravi!, designation: 'Growth Marketer', reportsTo: noah!.id },
+  await createTeam('Marketing', noah, 'Marketing Team Lead', omar.id, [
+    { user: ines, designation: 'Content Strategist', reportsTo: noah.id },
+    { user: ravi, designation: 'Growth Marketer', reportsTo: noah.id },
   ]);
 
   // --- Leave (Phase 2) --------------------------------------------------------
@@ -355,12 +355,12 @@ async function main() {
     }
   }
 
-  await seedLeave(sam!, sick, today, 1, 'APPROVED', hana!, 'Flu');
-  await seedLeave(leo!, vacation, nextMonday, 3, 'APPROVED', hana!, 'Short trip', 'Have fun!');
-  await seedLeave(priya!, vacation, new Date(nextMonday.getTime() + 14 * DAY), 5, 'PENDING', null, 'Family visit');
-  await seedLeave(zara!, personal, new Date(nextMonday.getTime() + 7 * DAY), 1, 'PENDING', null, 'Moving house');
-  await seedLeave(diego!, vacation, new Date(nextMonday.getTime() + 7 * DAY), 2, 'REJECTED', hana!, 'Long weekend', 'Release week, sorry');
-  await seedLeave(ines!, vacation, new Date(nextMonday.getTime() - 28 * DAY), 2, 'APPROVED', noah!, 'Conference');
+  await seedLeave(sam, sick, today, 1, 'APPROVED', hana, 'Flu');
+  await seedLeave(leo, vacation, nextMonday, 3, 'APPROVED', hana, 'Short trip', 'Have fun!');
+  await seedLeave(priya, vacation, new Date(nextMonday.getTime() + 14 * DAY), 5, 'PENDING', null, 'Family visit');
+  await seedLeave(zara, personal, new Date(nextMonday.getTime() + 7 * DAY), 1, 'PENDING', null, 'Moving house');
+  await seedLeave(diego, vacation, new Date(nextMonday.getTime() + 7 * DAY), 2, 'REJECTED', hana, 'Long weekend', 'Release week, sorry');
+  await seedLeave(ines, vacation, new Date(nextMonday.getTime() - 28 * DAY), 2, 'APPROVED', noah, 'Conference');
 
   console.log(
     `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks, 3 teams, 3 leave types, 6 leave requests, ${await prisma.activityLog.count()} activity entries.`,

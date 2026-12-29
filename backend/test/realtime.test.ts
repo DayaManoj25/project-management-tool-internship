@@ -115,6 +115,17 @@ describe('connecting', () => {
     expect((await connectError(client({ token }))).data?.code).toBe('UNAUTHORIZED');
   });
 
+  it('refuses (instead of hanging) when checking the user fails unexpectedly, e.g. the database is down', async () => {
+    const { leo } = await seed();
+    const lookup = jest.spyOn(prisma.user, 'findUnique').mockRejectedValueOnce(new Error('connection refused'));
+    try {
+      const err = await connectError(client({ token: signAccessToken({ sub: leo.id, role: leo.role }) }));
+      expect(err.message).toBe('Server error'); // no internal details leak to the client
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
   it('hangs up when the access token expires (the client then reconnects with a fresh one)', async () => {
     const { leo } = await seed();
     const shortLived = jwt.sign({ sub: leo.id, role: leo.role }, env.JWT_ACCESS_SECRET, { algorithm: 'HS256', expiresIn: 1 });
@@ -212,7 +223,7 @@ describe('notifications', () => {
     // Reading it in one tab updates the unread count in his other tab
     leoTab2.received = [];
     const [notification] = await prisma.notification.findMany({ where: { userId: leo.id } });
-    await request(app).post(`/api/v1/notifications/${notification!.id}/read`).set('Authorization', authHeader(leo));
+    await request(app).post(`/api/v1/notifications/${notification.id}/read`).set('Authorization', authHeader(leo));
     await waitFor(leoTab2, 'notifications:changed');
   });
 });

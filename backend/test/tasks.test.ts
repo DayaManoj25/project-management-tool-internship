@@ -57,7 +57,7 @@ async function seedWorld() {
     data: { name: 'Campaign', workspaceId: marketing.id, members: { create: [{ userId: omar.id, projectRole: 'OWNER' }] } },
   });
   const [bug, feature] = engineering.labels; // sorted by name
-  return { admin, maya, omar, leo, priya, zara, website, campaign, bug: bug!, feature: feature!, campaignLabel: marketing.labels[0]! };
+  return { admin, maya, omar, leo, priya, zara, website, campaign, bug: bug, feature: feature, campaignLabel: marketing.labels[0] };
 }
 
 // Insert a task directly (fast, and independent of the API under test)

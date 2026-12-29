@@ -189,7 +189,8 @@ describe('PATCH /api/v1/users/:id/role', () => {
     ]);
 
     // One wins; the other is refused (403: no longer an admin), never a 500
-    expect(results.map((r) => r.status).sort()).toEqual([200, 403]);
+    // (a, b) => a - b: the default sort compares numbers as TEXT ([1000, 200] stays as is)
+    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 403]);
     expect(await prisma.user.count({ where: { role: 'ADMIN' } })).toBe(1);
   });
 });
