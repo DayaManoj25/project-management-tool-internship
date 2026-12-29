@@ -5,6 +5,7 @@ import { ActivityList } from '../../components/ActivityList'
 import { CommentsSection } from './CommentsSection'
 import { primaryButton } from '../../components/PageHeader'
 import { SidePanel } from '../../components/SidePanel'
+import { refreshActivity } from '../../lib/activity'
 import { api } from '../../lib/api'
 import { formatDateRange, todayIso } from '../../lib/format'
 import type { ActivityPage, ProjectMember, Task, TaskPriority } from '../../lib/types'
@@ -54,10 +55,12 @@ export function TaskPanel({
     queryFn: ({ signal }) => api<ActivityPage>(`/tasks/${task.id}/activity?pageSize=20`, { signal }),
   })
 
-  const refresh = () => {
+  const refresh = ({ deleted = false } = {}) => {
     void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-    void queryClient.invalidateQueries({ queryKey: ['activity'] })
+    // After a delete, this panel is still open for a moment: don't re-fetch
+    // the deleted task's own history (404)
+    void refreshActivity(queryClient, { deletedTaskId: deleted ? task.id : null })
   }
 
   const save = useMutation({
@@ -80,7 +83,7 @@ export function TaskPanel({
   const remove = useMutation({
     mutationFn: () => api(`/tasks/${task.id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      refresh()
+      refresh({ deleted: true })
       onClose()
     },
   })

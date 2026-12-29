@@ -18,7 +18,7 @@ const ICONS: Record<string, typeof Bell> = {
 }
 
 // The bell in the sidebar: unread count + a panel with the latest notifications.
-// Until live updates arrive (Step 19), the count re-checks every 30 seconds.
+// No polling: the live-update connection says when to re-fetch (RealtimeProvider).
 export function NotificationsBell() {
   const [open, setOpen] = useState(false)
   const queryClient = useQueryClient()
@@ -27,7 +27,6 @@ export function NotificationsBell() {
   const { data } = useQuery({
     queryKey: ['notifications'],
     queryFn: ({ signal }) => api<NotificationPage>('/notifications?pageSize=30', { signal }),
-    refetchInterval: 30_000,
   })
   const unread = data?.unreadCount ?? 0
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['notifications'] })

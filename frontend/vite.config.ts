@@ -22,6 +22,13 @@ export default defineConfig({
         // client-supplied X-Forwarded-For as the IP -> rate limit bypassable.
         xfwd: true,
       },
+      // Live updates (Socket.IO). ws: true also forwards the WebSocket
+      // "upgrade", the switch from a normal request to an open connection.
+      '/socket.io': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:4000',
+        ws: true,
+        xfwd: true,
+      },
     },
     watch: {
       // Files bind-mounted from Windows into a Linux container often don't send

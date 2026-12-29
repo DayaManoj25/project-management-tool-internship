@@ -10,6 +10,7 @@ import { OrgChartPage } from './pages/OrgChartPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { TeamBoardPage } from './pages/TeamBoardPage'
 import { TeamsPage } from './pages/TeamsPage'
+import { RealtimeProvider } from './realtime/RealtimeProvider'
 
 // CODE SPLITTING: the dashboard needs the chart library (Recharts + d3), about
 // half of all our JavaScript. lazy() moves it into a separate file that is
@@ -23,11 +24,14 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      {/* Everything inside needs a logged-in user, and shares the top bar */}
+      {/* Everything inside needs a logged-in user, shares the sidebar, and
+          gets live updates (one Socket.IO connection, closed on logout) */}
       <Route
         element={
           <RequireAuth>
-            <AppLayout />
+            <RealtimeProvider>
+              <AppLayout />
+            </RealtimeProvider>
           </RequireAuth>
         }
       >

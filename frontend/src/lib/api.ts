@@ -37,6 +37,11 @@ export function setAccessToken(token: string | null) {
   accessToken = token
 }
 
+// Live updates (Socket.IO) send the same token when they connect
+export function getAccessToken(): string | null {
+  return accessToken
+}
+
 // The auth provider registers this to show the login page when refreshing fails
 export function setSessionExpiredHandler(handler: (() => void) | null) {
   onSessionExpired = handler

@@ -10,6 +10,8 @@ import { KanbanBoard } from '../features/board/KanbanBoard'
 import { TaskPanel } from '../features/board/TaskPanel'
 import { ApiError, api } from '../lib/api'
 import type { ProjectDetail, Task, TaskPriority, TaskStatus } from '../lib/types'
+import { LiveIndicator } from '../realtime/LiveIndicator'
+import { useProjectChannel } from '../realtime/useProjectChannel'
 import { NotFoundPage } from './NotFoundPage'
 
 const PRIORITIES: TaskPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW']
@@ -35,6 +37,8 @@ export function BoardPage() {
       return params
     })
   const [activityOpen, setActivityOpen] = useState(false)
+  // Live updates: other people's changes to this board appear without a reload
+  useProjectChannel(validId ? projectId : null)
 
   // Two independent queries, fetched in parallel. Their keys ['project', id]
   // and ['tasks', id] let other code refresh exactly this data (e.g. after a move).
@@ -85,6 +89,7 @@ export function BoardPage() {
         }
         actions={
           <>
+            <LiveIndicator />
             {/* Small gaps, not overlap: overlapping initials hide letters ("LM" -> "LI") */}
             <div className="mr-2 flex gap-1" aria-label="Project members">
               {p.members.map((m) => (

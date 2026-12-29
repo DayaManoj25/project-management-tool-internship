@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { setAccessToken } from './lib/api'
@@ -12,6 +12,7 @@ import { formatDateRange, formatDueDate, todayIso } from './lib/format'
 import { ThemeProvider } from './theme/ThemeProvider'
 import type { Dashboard, LeaveRequest, OrgNode, ProjectDetail, ProjectListItem, Task, TeamBoard, User } from './lib/types'
 import { fakeBackend, json } from './test/fake-backend'
+import { lastSocket } from './test/fake-socket'
 
 // COMPONENT/FLOW tests: render the real app (router, auth, data cache) against
 // a fake backend and use it like a person would: read text, type, click.
@@ -526,6 +527,32 @@ describe('task panel', () => {
     // Saving is async (request -> response -> close): WAIT for it, don't check on the same tick
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()) // closes after saving
   })
+
+  it("deletes a task without re-asking for the deleted task's history (it would answer 404)", async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true) // "Delete this task?" -> OK
+    let tasks = [card(1, 'Fix login bug', 'TODO')]
+    const backend = fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      'GET /projects/1': () => json(200, { project: { ...website, members: [], _count: { tasks: 1 } } }),
+      'GET /projects/1/tasks': () => json(200, { tasks }),
+      'GET /tasks/1/activity?pageSize=20': () => json(200, emptyActivity),
+      'GET /tasks/1/comments': () => json(200, { comments: [] }),
+      'DELETE /tasks/1': () => {
+        tasks = []
+        return json(204, null)
+      },
+    })
+    renderApp('/projects/1?task=1')
+
+    const panel = await screen.findByRole('dialog', { name: 'Task details' })
+    await within(panel).findByText('No activity yet.')
+    await user.click(within(panel).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByText('Fix login bug')).not.toBeInTheDocument()
+    expect(backend.count('GET', '/tasks/1/activity?pageSize=20')).toBe(1) // only when the panel opened
+  })
 })
 
 describe('activity', () => {
@@ -671,5 +698,120 @@ describe('comments', () => {
 
     const post = backend.calls.find((c) => c.method === 'POST' && c.path === '/tasks/1/comments')
     expect(JSON.parse(String(post?.init.body))).toEqual({ body: '@priya can you review?' })
+  })
+})
+
+describe('live updates', () => {
+  const session = {
+    'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+    'GET /auth/me': () => json(200, { user: leo }),
+  }
+  const project: ProjectDetail = {
+    ...website,
+    members: [{ userId: 4, projectRole: 'MEMBER', user: { id: 4, name: 'Leo Martins', avatarUrl: null, email: 'leo@teamflow.example' } }],
+    _count: { tasks: 1 },
+  }
+
+  // The board's tasks come from a variable, so a test can change "the server"
+  function liveBoard() {
+    let tasks = [card(1, 'Fix login bug', 'TODO')]
+    const backend = fakeBackend({
+      ...session,
+      ...projectRoutes,
+      'GET /projects/1': () => json(200, { project }),
+      'GET /projects/1/tasks': () => json(200, { tasks }),
+    })
+    return { backend, setTasks: (next: Task[]) => (tasks = next) }
+  }
+
+  it("joins the board's channel and shows other people's changes without a reload", async () => {
+    const { backend, setTasks } = liveBoard()
+    renderApp('/projects/1')
+    await screen.findByText('Fix login bug')
+    const socket = lastSocket()
+    expect(screen.getByText('Connecting…')).toBeInTheDocument()
+
+    act(() => socket.serverConnect())
+    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(socket.joins()).toEqual([1])
+
+    // Maya adds a card somewhere else
+    setTasks([card(1, 'Fix login bug', 'TODO'), card(3, 'Added by Maya', 'IN_PROGRESS')])
+    act(() => socket.serverSend('project:changed', { projectId: 2, taskId: 3, kind: 'task.created', actorId: 2 }))
+    expect(backend.count('GET', '/projects/1/tasks')).toBe(1) // another project: ignored
+    act(() => socket.serverSend('project:changed', { projectId: 1, taskId: 3, kind: 'task.created', actorId: 2 }))
+    expect(await within(screen.getByRole('region', { name: 'In progress' })).findByText('Added by Maya')).toBeInTheDocument()
+  })
+
+  it('after a lost connection: shows it, joins again and catches up on missed changes', async () => {
+    const { setTasks } = liveBoard()
+    renderApp('/projects/1')
+    await screen.findByText('Fix login bug')
+    const socket = lastSocket()
+    act(() => socket.serverConnect())
+
+    act(() => socket.serverDisconnect('transport close'))
+    expect(screen.getByText('Reconnecting…')).toBeInTheDocument()
+    setTasks([card(1, 'Fix login bug', 'DONE')]) // moved while we were offline: that message is lost
+
+    act(() => socket.serverConnect())
+    expect(socket.joins()).toEqual([1, 1]) // the server forgot our channel: join again
+    expect(await within(screen.getByRole('region', { name: 'Done' })).findByText('Fix login bug')).toBeInTheDocument()
+  })
+
+  it('leaves the channel when leaving the board', async () => {
+    const user = userEvent.setup()
+    liveBoard()
+    renderApp('/projects/1')
+    await screen.findByText('Fix login bug')
+    const socket = lastSocket()
+    act(() => socket.serverConnect())
+
+    await user.click(screen.getByRole('link', { name: /All projects/ }))
+    await screen.findByRole('heading', { name: 'Your projects' })
+    expect(socket.emitted.filter((e) => e.event === 'project:leave').map((e) => e.args[0])).toEqual([1])
+  })
+
+  it('updates the bell the moment a notification arrives (no polling)', async () => {
+    let unreadCount = 0
+    const backend = fakeBackend({
+      ...session,
+      ...projectRoutes,
+      'GET /notifications?pageSize=30': () => json(200, { notifications: [], unreadCount, page: 1, pageSize: 30, total: unreadCount }),
+    })
+    renderApp('/projects')
+    await screen.findByRole('button', { name: 'Notifications' })
+    const socket = lastSocket()
+    act(() => socket.serverConnect())
+
+    unreadCount = 2
+    act(() => socket.serverSend('notifications:changed'))
+    expect(await screen.findByRole('button', { name: 'Notifications (2 unread)' })).toBeInTheDocument()
+    expect(backend.count('GET', '/notifications?pageSize=30')).toBe(2)
+  })
+
+  it('gets a fresh token and reconnects when the server hangs up on an expired one, without looping', async () => {
+    let refreshes = 0
+    const backend = fakeBackend({ ...session, ...projectRoutes, 'POST /auth/refresh': () => json(200, { accessToken: `token-${++refreshes}` }) })
+    renderApp('/projects')
+    await screen.findByText('Website Redesign')
+    const socket = lastSocket()
+    act(() => socket.serverConnect())
+    expect(backend.count('POST', '/auth/refresh')).toBe(1) // at page load
+    expect(socket.connectCalls).toBe(1)
+
+    // The token expired: the server hangs up -> refresh, then connect again
+    act(() => socket.serverDisconnect('io server disconnect'))
+    await waitFor(() => expect(socket.connectCalls).toBe(2))
+    expect(backend.count('POST', '/auth/refresh')).toBe(2)
+    expect(socket.sentTokens).toEqual(['token-1', 'token-2']) // the NEW token, not the expired one
+
+    // Refused again and again even with fresh tokens: give up after 2 tries
+    act(() => socket.serverRefuse('INVALID_ACCESS_TOKEN'))
+    await waitFor(() => expect(socket.connectCalls).toBe(3))
+    act(() => socket.serverRefuse('INVALID_ACCESS_TOKEN'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(socket.connectCalls).toBe(3)
+    expect(backend.count('POST', '/auth/refresh')).toBe(3)
   })
 })

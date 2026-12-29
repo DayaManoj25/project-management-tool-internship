@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { STATUS_LABELS, formatDueDate } from './format'
 import type { ActivityEntry, TaskStatus } from './types'
 
@@ -83,4 +84,14 @@ export function timeAgo(iso: string, now = Date.now()): string {
     if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
   }
   return rtf.format(0, 'second') // "now"
+}
+
+// Re-fetch the history feeds after a change. A DELETED task's own history
+// would answer 404, so pass its id to skip that one (e.g. its panel is still
+// open for a moment while it closes).
+export function refreshActivity(queryClient: QueryClient, { deletedTaskId }: { deletedTaskId?: number | null } = {}) {
+  return queryClient.invalidateQueries({
+    queryKey: ['activity'],
+    predicate: (query) => !(deletedTaskId && query.queryKey[1] === 'task' && query.queryKey[2] === deletedTaskId),
+  })
 }

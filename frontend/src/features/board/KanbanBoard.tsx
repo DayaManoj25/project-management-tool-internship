@@ -18,6 +18,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { STATUS_DOTS, STATUS_LABELS } from '../../lib/format'
 import type { Task, TaskStatus } from '../../lib/types'
+import { moveTaskKey } from '../../realtime/useProjectChannel'
 import { AddTaskForm } from './AddTaskForm'
 import { STATUSES, applyColumnsToTasks, findColumn, groupIntoColumns, moveCard, moveRequestFor, type Columns } from './board-logic'
 import { SortableTaskCard, TaskCard } from './TaskCard'
@@ -64,6 +65,8 @@ export function KanbanBoard({ projectId, tasks, readOnly, dragDisabled = false, 
   )
 
   const move = useMutation({
+    // Named, so live updates can see a move is still being saved (useProjectChannel)
+    mutationKey: moveTaskKey(projectId),
     mutationFn: (vars: { id: number; status: TaskStatus; afterTaskId: number | null }) =>
       api(`/tasks/${vars.id}/position`, { method: 'PATCH', body: { status: vars.status, afterTaskId: vars.afterTaskId } }),
   })

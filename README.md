@@ -33,7 +33,7 @@ A containerized project and team management platform: projects, kanban tasks, te
 
 - [x] Step 17: Activity log (audit trail) and internal event bus
 - [x] Step 18: Notifications (and comments in the task panel)
-- [ ] Step 19: Live updates (Socket.IO)
+- [x] Step 19: Live updates (Socket.IO)
 - [ ] Step 20: Background worker (BullMQ)
 - [ ] Step 21: File attachments
 - [ ] Step 22: Polish (API docs, security headers, screenshots)
@@ -116,7 +116,7 @@ Design notes:
 ```
 Browser ──► Nginx :80 ──┬── /            → React build (static files)
                         ├── /api/        → backend:4000 (Express)
-                        └── /socket.io/  → backend:4000 (WebSockets)
+                        └── /socket.io/  → backend:4000 (Socket.IO live updates)
                                               │
                                      ┌────────┴────────┐
                                      ▼                 ▼
@@ -248,7 +248,32 @@ Two layers:
   - the **manager** about a leave request
   - the **requester** about the decision
 - Nobody is notified about their own action, and nobody gets two notifications for one event.
-- **Frontend:** a bell in the sidebar with the unread count (re-checked every 30 s until live updates arrive). Clicking a notification jumps to the task (`/projects/:id?task=…` opens its panel) or to the leave page. Comments, with @mention chips, live in the task panel.
+- **Frontend:** a bell in the sidebar with the unread count, updated **instantly** by live updates (no polling). Clicking a notification jumps to the task (`/projects/:id?task=…` opens its panel) or to the leave page. Comments, with @mention chips, live in the task panel.
+
+### Live updates (Socket.IO)
+
+Changes appear for everyone at once, without a reload: a card moved, added, edited or deleted; a comment; a renamed project or a member change; a new notification.
+
+- **One connection per tab**, opened after login over **WebSocket** (Socket.IO falls back to long polling where WebSockets are blocked), served on the same port as the API and proxied by Nginx (`/socket.io/`) or the Vite dev server.
+- **Authentication in the handshake:** the client sends its access token in Socket.IO's `auth` field, never a cookie. WebSockets ignore CORS, so cookie-based socket auth would let any website connect as the visitor ("cross-site WebSocket hijacking"). Missing, forged, expired tokens and deleted users are refused.
+- **Token expiry:** the server **hangs up when the token expires** (15 min), just like a REST call would be refused; the client refreshes its token and reconnects. It gives up after two refused attempts instead of looping.
+- **Rooms:**
+  - `user:<id>`: all tabs of one person, joined automatically
+  - `project:<id>`: everyone viewing a board, joined with `project:join` after the **same permission check** as `GET /projects/:id`
+  - A removed member is taken out of the project's room immediately.
+- **IDs only, never data:** messages say *what* changed (`{ projectId, taskId, kind, actorId }`); each browser re-fetches through the normal API, which checks permissions again. A socket can never leak what the REST API would refuse, and the cache can never drift from the server.
+- **Wired to the event bus:** services publish `project.changed` / `notifications.changed` after commit; the realtime module turns them into room messages. Services don't know Socket.IO exists.
+- **Reconnects:** rooms are forgotten on reconnect, so the board joins again and re-fetches once to catch up on anything missed while offline. A **Live / Reconnecting…** indicator (dot + text) sits in the board header.
+- **No flicker during your own drag:** while one of your card moves is still saving, incoming changes don't re-fetch the cards (the move re-fetches them when it finishes, including the other change).
+- **Graceful shutdown** closes all sockets first; otherwise the open WebSockets would keep the server alive until Docker force-kills it.
+- **Scaling note:** one backend instance today. With several, the Socket.IO **Redis adapter** would relay room messages between instances (Redis is already in the stack).
+
+| Direction | Message | Meaning |
+|---|---|---|
+| client → server | `project:join` `(projectId, ack)` | Join a board's room; `ack({ ok: true })` or `{ ok: false, error: 'NOT_FOUND' }` |
+| client → server | `project:leave` `(projectId)` | Leave it (board closed) |
+| server → client | `project:changed` `{ projectId, taskId, kind, actorId }` | Something on that board changed: `task.created/updated/moved/deleted`, `comment.added/updated/deleted`, `project.updated`, `member.added/updated/removed` |
+| server → client | `notifications:changed` | Your notifications changed (new one, or read in another tab) |
 
 ### Leave management
 
@@ -295,7 +320,7 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 - **Drag and drop is optimistic:** the card stays where you dropped it immediately. The app then sends `PATCH /tasks/:id/position { status, afterTaskId }` and refetches the real order. If the server refuses, it rolls back and shows the error.
 - The UI hides actions the user can't perform, but **the backend enforces every permission**. Hiding a button is not security.
 - **Windows note:** `npm test` starts Vitest through `scripts/vitest.mjs`, which always uses the same spelling of the drive letter (`C:\` rather than `c:\`). Otherwise Vitest can load itself twice and every test fails with "failed to find the current suite".
-- **Tests:** pure board logic, the API client's refresh logic, and full flows (login, session restore, logout, board, add task, 404) rendered against a fake backend. Drag and drop was also checked in a real browser, since jsdom has no layout.
+- **Tests:** pure board logic, the API client's refresh logic, and full flows (login, session restore, logout, board, add task, 404) rendered against a fake backend. Live updates use a **fake socket** that the test drives like a server (connect, drop, send a message, refuse a token). Drag and drop was also checked in a real browser, since jsdom has no layout.
 
 ### Continuous integration
 
@@ -305,7 +330,7 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 |---|---|
 | **Backend** | `npm ci`, Prisma client generation, typecheck, all API tests with coverage against a real Postgres 16 service container |
 | **Frontend** | `npm ci`, lint (oxlint), Vitest tests, production build (includes `tsc -b`) |
-| **Docker** | Builds the production images, starts the whole stack with Compose, waits for the API through Nginx, then smoke-tests it: the SPA is served, deep links work, a demo user can log in and load the dashboard |
+| **Docker** | Builds the production images, starts the whole stack with Compose, waits for the API through Nginx, then smoke-tests it: the SPA is served, deep links work, a demo user can log in and load the dashboard, and live updates work through Nginx (WebSocket upgrade, real token accepted, fake token refused: [`scripts/smoke-live-updates.sh`](scripts/smoke-live-updates.sh)) |
 
 The Docker job only runs when the other two pass. Superseded runs are cancelled, and the workflow token is read-only.
 
@@ -352,8 +377,9 @@ Then open http://localhost:4000/api/v1/health. You should see `{"status":"ok", .
 
 ```
 teamflow/
-  backend/     Express + TypeScript REST API
-  frontend/    React + TypeScript (Vite) app: src/lib (API client), src/auth, src/pages, src/features/board
+  backend/     Express + TypeScript REST API, src/events (event bus), src/realtime (Socket.IO)
+  frontend/    React + TypeScript (Vite) app: src/lib (API client), src/auth, src/pages, src/features, src/realtime
   nginx/       Nginx reverse proxy config
+  scripts/     Smoke tests (live updates through the proxy)
   .github/     CI pipeline (GitHub Actions)
 ```
