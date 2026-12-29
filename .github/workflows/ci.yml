@@ -1,6 +1,6 @@
 # CI = Continuous Integration: on every push and pull request, GitHub starts
 # fresh Linux machines and checks that the project still works. Three jobs:
-#   backend  -> typecheck + all API tests against a real Postgres
+#   backend  -> typecheck, lint, format check + all API tests against a real Postgres
 #   frontend -> lint + tests + production build
 #   docker   -> build the real images, start the whole stack, smoke-test it
 # A red X on a commit means one of these failed: the log shows which step.
@@ -71,7 +71,9 @@ jobs:
       - run: npm ci # clean install of the exact versions in package-lock.json
       - run: npx prisma generate # the generated client is not committed
       - run: npm run typecheck
-      - run: npm run test:coverage
+      - run: npm run lint # oxlint, type-aware (floating promises, misused promises...)
+      - run: npm run format:check # Prettier: fails if a file isn't formatted
+      - run: npm run test:coverage # fails below the coverage thresholds in jest.config.js
 
   frontend:
     name: Frontend (lint + tests + build)
@@ -88,6 +90,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run format:check
       - run: npm test
       - run: npm run build # includes the TypeScript check (tsc -b)
 

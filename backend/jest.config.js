@@ -15,4 +15,8 @@ module.exports = {
   // Runs before EACH test file: point the app at the test database
   setupFiles: ['<rootDir>/test/setup-env.ts'],
   collectCoverageFrom: ['src/**/*.ts', '!src/generated/**', '!src/server.ts', '!src/worker.ts', '!src/types/**'],
+  // `npm run test:coverage` (CI) FAILS if coverage drops below these. The
+  // spec asks for 70%+; we're at ~97% statements / ~90% branches, so the bar
+  // sits a little under that: a real drop fails the build, small changes don't.
+  coverageThreshold: { global: { statements: 95, branches: 85, functions: 95, lines: 95 } },
 };
