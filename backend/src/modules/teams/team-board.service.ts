@@ -2,6 +2,7 @@ import { prisma } from '../../db/prisma';
 import { Prisma } from '../../generated/prisma/client';
 import { notFound } from '../../lib/errors';
 import { startOfTodayUtc } from '../dashboard/dashboard.service';
+import { usersOnLeave } from '../leave/leave.service';
 import { userSummaryFields } from '../tasks/task.fields';
 
 // GET /teams/:id/board: one card per team member with their WORKLOAD:
@@ -58,6 +59,9 @@ export async function getTeamBoard(teamId: number) {
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
 
+  // "On leave" comes from APPROVED leave covering today, not from a stored flag
+  const onLeave = await usersOnLeave(memberIds);
+
   const countFor = (userId: number, status?: string) =>
     byStatus
       .filter((r) => r.assigneeId === userId && (status === undefined || r.status === status))
@@ -67,7 +71,7 @@ export async function getTeamBoard(teamId: number) {
     id: team.id,
     name: team.name,
     members: team.members.map(({ user, designation, reportsTo }) => ({
-      user,
+      user: { ...user, status: onLeave.has(user.id) ? ('ON_LEAVE' as const) : user.status },
       designation,
       isLead: user.id === team.leadId,
       reportsTo: reportsTo?.user ?? null,

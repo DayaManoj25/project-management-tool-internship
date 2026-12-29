@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes';
+import { createLeaveRouter } from './modules/leave/leave.routes';
 import { createProjectsRouter } from './modules/projects/projects.routes';
 import { createTasksRouter } from './modules/tasks/tasks.routes';
 import { createOrgChartRouter, createTeamsRouter } from './modules/teams/teams.routes';
@@ -84,6 +85,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/dashboard', createDashboardRouter());
   app.use('/api/v1/teams', createTeamsRouter());
   app.use('/api/v1/org-chart', createOrgChartRouter());
+  app.use('/api/v1', createLeaveRouter()); // /leave-types, /leave-requests, /leave-balances
 
   // Must come AFTER all routes: unmatched URLs -> 404, thrown errors -> JSON
   app.use(notFoundHandler);

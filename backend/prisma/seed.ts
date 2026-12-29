@@ -12,6 +12,7 @@
  */
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/db/prisma';
+import { countWorkingDays } from '../src/modules/leave/working-days';
 import { Role, TaskPriority, TaskStatus } from '../src/generated/prisma/client';
 
 const DEMO_PASSWORD = 'Password123!';
@@ -78,7 +79,8 @@ async function resetDatabase() {
   // built-in "truncate everything" command.
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE refresh_tokens, comments, task_labels, labels, tasks,
-                   project_members, projects, workspaces, team_members, teams, users
+                   project_members, projects, workspaces, team_members, teams,
+                   leave_balances, leave_requests, leave_types, users
     RESTART IDENTITY CASCADE
   `);
   console.log('Database wiped.');
@@ -249,8 +251,79 @@ async function main() {
     { user: ravi!, designation: 'Growth Marketer', reportsTo: noah!.id },
   ]);
 
+  // --- Leave (Phase 2) --------------------------------------------------------
+  // Dates are relative to TODAY, so the demo always has someone on leave today,
+  // someone off next week, a pending request to approve, and some history.
+  const vacation = await prisma.leaveType.create({ data: { name: 'Vacation', yearlyAllowance: 20 } });
+  const sick = await prisma.leaveType.create({ data: { name: 'Sick leave', yearlyAllowance: 10 } });
+  const personal = await prisma.leaveType.create({ data: { name: 'Personal', yearlyAllowance: 3 } });
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const utcDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  // today, or next Monday if today is a weekend (leave is counted in working days)
+  const firstWorkday = (d: Date) => {
+    const day = d.getUTCDay();
+    return new Date(d.getTime() + (day === 6 ? 2 : day === 0 ? 1 : 0) * DAY);
+  };
+  const today = firstWorkday(utcDay(new Date()));
+  const nextMonday = new Date(today.getTime() + ((8 - today.getUTCDay()) % 7 || 7) * DAY);
+
+  async function seedLeave(
+    user: { id: number },
+    type: { id: number },
+    start: Date,
+    workdays: number,
+    status: 'PENDING' | 'APPROVED' | 'REJECTED',
+    decidedBy: { id: number } | null,
+    reason: string,
+    decisionNote?: string,
+  ) {
+    let s0 = start;
+    let end = start;
+    for (let left = workdays - 1; left > 0; ) {
+      end = new Date(end.getTime() + DAY);
+      if (end.getUTCDay() !== 0 && end.getUTCDay() !== 6) left--;
+    }
+    // Requests may not cross New Year (balances are per year): move a week later if needed
+    if (end.getUTCFullYear() !== s0.getUTCFullYear()) {
+      s0 = new Date(s0.getTime() + 7 * DAY);
+      end = new Date(end.getTime() + 7 * DAY);
+    }
+    const days = countWorkingDays(s0, end);
+    await prisma.leaveRequest.create({
+      data: {
+        userId: user.id,
+        leaveTypeId: type.id,
+        startDate: s0,
+        endDate: end,
+        days,
+        reason,
+        status,
+        decidedById: decidedBy?.id ?? null,
+        decidedAt: decidedBy ? new Date() : null,
+        decisionNote: decisionNote ?? null,
+      },
+    });
+    if (status === 'APPROVED') {
+      const year = s0.getUTCFullYear();
+      const total = (await prisma.leaveType.findUniqueOrThrow({ where: { id: type.id } })).yearlyAllowance;
+      await prisma.leaveBalance.upsert({
+        where: { userId_leaveTypeId_year: { userId: user.id, leaveTypeId: type.id, year } },
+        create: { userId: user.id, leaveTypeId: type.id, year, total, used: days },
+        update: { used: { increment: days } },
+      });
+    }
+  }
+
+  await seedLeave(sam!, sick, today, 1, 'APPROVED', hana!, 'Flu');
+  await seedLeave(leo!, vacation, nextMonday, 3, 'APPROVED', hana!, 'Short trip', 'Have fun!');
+  await seedLeave(priya!, vacation, new Date(nextMonday.getTime() + 14 * DAY), 5, 'PENDING', null, 'Family visit');
+  await seedLeave(zara!, personal, new Date(nextMonday.getTime() + 7 * DAY), 1, 'PENDING', null, 'Moving house');
+  await seedLeave(diego!, vacation, new Date(nextMonday.getTime() + 7 * DAY), 2, 'REJECTED', hana!, 'Long weekend', 'Release week, sorry');
+  await seedLeave(ines!, vacation, new Date(nextMonday.getTime() - 28 * DAY), 2, 'APPROVED', noah!, 'Conference');
+
   console.log(
-    `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks, 3 teams.`,
+    `Seeded ${users.length} users, 2 workspaces, ${projectSpecs.length} projects, ${taskTotal} tasks, 3 teams, 3 leave types, 6 leave requests.`,
   );
   console.log(`Demo login: admin@teamflow.example / ${DEMO_PASSWORD}`);
 }

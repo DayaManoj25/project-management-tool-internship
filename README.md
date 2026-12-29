@@ -26,7 +26,7 @@ A containerized project and team management platform: projects, kanban tasks, te
 
 - [x] Step 13: Teams, reporting lines and org chart API
 - [x] Step 14: Team Board and org chart pages, plus a dark redesign of the whole UI
-- [ ] Step 15: Leave management API
+- [x] Step 15: Leave management API
 - [ ] Step 16: Leave pages, "assignee on leave" warning, who is out this week
 
 ## Quick start
@@ -157,6 +157,13 @@ Base URL: `/api/v1`. Errors always use one format:
 | POST | `/teams/:id/members` | Bearer, **ADMIN** | Add `{ userId, designation, reportsToUserId? }` (one team per person) |
 | PATCH / DELETE | `/teams/:id/members/:userId` | Bearer, **ADMIN** | Change designation or manager (no loops) / remove (not the lead) |
 | GET | `/org-chart` | Bearer | The whole reporting tree (recursive CTE) |
+| GET | `/leave-types` | Bearer | Leave types and their yearly allowance (working days) |
+| POST | `/leave-requests` | Bearer | Apply `{ leaveTypeId, startDate, endDate, reason? }` (dates `YYYY-MM-DD`) |
+| GET | `/leave-requests?view=mine\|team&status=&page=` | Bearer | `mine` = your requests; `team` = your direct reports' (admins: everyone else) |
+| GET | `/leave-requests/:id` | Bearer | One request (requester, their manager or an admin; else 404) |
+| POST | `/leave-requests/:id/approve` / `reject` | Bearer, direct manager or admin | Decide `{ note? }` (never your own request) |
+| POST | `/leave-requests/:id/cancel` | Bearer, requester | Cancel a pending request, or approved leave that hasn't started (days are refunded) |
+| GET | `/leave-balances?userId=&year=` | Bearer | Total, used, pending and available per leave type (yours, or a direct report's) |
 | GET | `/dashboard` | Bearer | Home page numbers for your active projects: tasks by status, totals (open, done, overdue, assigned to you), progress per project, the 10 most overdue tasks |
 | PATCH | `/tasks/:id/position` | Bearer, member | Drag and drop: `{ "status"?: "DONE", "afterTaskId": 12 }` puts the card right after card 12 (`null` = top) |
 | DELETE | `/tasks/:id` | Bearer, reporter / OWNER / admin | Delete (with subtasks and comments) |
@@ -208,6 +215,17 @@ Two layers:
 - The **org chart** is one `WITH RECURSIVE` query: it starts from people who report to nobody and walks down one level per round. The flat rows are then turned into a tree.
 - **No reporting loops:** a database `CHECK` constraint forbids reporting to yourself. Longer loops (A → B → A) are refused by checking everyone below a person (another recursive query), inside a serializable transaction, so two admins can't create a loop at the same moment.
 - Reading teams is open to everyone (company directory). Changing them is **admin only**.
+
+### Leave management
+
+- **Working days only:** Monday–Friday count, weekends don't (Fri → Mon = 2 days). A request stays within one calendar year, because balances are per year.
+- **Balances:** created on first use with the type's yearly allowance. `used` counts approved days. **Pending requests reserve their days**, so several requests filed at once can't overbook. Approval re-checks the balance.
+- **No overlaps:** a new request can't overlap your pending or approved leave (rejected and cancelled requests don't count).
+- **Who decides:** the requester's **direct manager** from the org chart, or an admin, and **never yourself**. Managers see their direct reports' requests only (not skip-level). Others get 404.
+- **Cancel:** your pending requests, or approved leave that hasn't started yet (the days go back to the balance).
+- **On leave** is derived: the Team Board shows "On leave" when approved leave covers today, with no flag to forget to update.
+- **Race-safe:** every write runs in a serializable transaction. Two applications or two approvals at once can't spend the same days twice. The balance row is created with `INSERT … ON CONFLICT DO NOTHING`, so a simultaneous first-time creation becomes a retryable conflict instead of a duplicate-key error (found by a concurrency test).
+- **Database CHECK constraints:** `end_date >= start_date`, `days > 0`, `0 <= used <= total`.
 
 ### Task ordering (drag and drop)
 

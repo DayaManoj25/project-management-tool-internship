@@ -88,6 +88,9 @@ model User {
   refreshTokens   RefreshToken[]
   ledTeams        Team[]          @relation("TeamLead")
   teamMembership  TeamMember? // at most ONE team per person (see TeamMember)
+  leaveRequests   LeaveRequest[]  @relation("LeaveRequester")
+  leaveDecisions  LeaveRequest[]  @relation("LeaveDecider")
+  leaveBalances   LeaveBalance[]
 
   @@map("users")
 }
@@ -309,4 +312,70 @@ model TeamMember {
   @@index([teamId])
   @@index([reportsToUserId])
   @@map("team_members")
+}
+
+// ---------------------------------------------------------------------------
+// LEAVE MANAGEMENT (Phase 2)
+// ---------------------------------------------------------------------------
+
+enum LeaveStatus {
+  PENDING // waiting for the manager
+  APPROVED
+  REJECTED
+  CANCELLED // withdrawn by the employee
+}
+
+model LeaveType {
+  id              Int    @id @default(autoincrement())
+  name            String @unique // "Vacation", "Sick leave"...
+  yearlyAllowance Int    @map("yearly_allowance") // working days per person per year
+
+  requests LeaveRequest[]
+  balances LeaveBalance[]
+
+  @@map("leave_types")
+}
+
+model LeaveRequest {
+  id           Int         @id @default(autoincrement())
+  userId       Int         @map("user_id")
+  leaveTypeId  Int         @map("leave_type_id")
+  startDate    DateTime    @map("start_date") @db.Date
+  endDate      DateTime    @map("end_date") @db.Date // inclusive
+  days         Int // WORKING days (Mon-Fri) in the range, computed when requested
+  reason       String?
+  status       LeaveStatus @default(PENDING)
+  decidedById  Int?        @map("decided_by_id") // the manager/admin who approved or rejected
+  decidedAt    DateTime?   @map("decided_at")
+  decisionNote String?     @map("decision_note")
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  user      User      @relation("LeaveRequester", fields: [userId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  decidedBy User?     @relation("LeaveDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  // "my requests, by date" and "overlap check for this user" both start with user_id
+  @@index([userId, startDate])
+  @@index([status])
+  @@index([leaveTypeId])
+  @@index([decidedById])
+  @@map("leave_requests")
+}
+
+// How many days a person may take of one leave type in one year, and how many
+// they have used (APPROVED requests only). Created on first use with
+// total = the type's yearly allowance.
+model LeaveBalance {
+  userId      Int @map("user_id")
+  leaveTypeId Int @map("leave_type_id")
+  year        Int
+  total       Int
+  used        Int @default(0)
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, leaveTypeId, year])
+  @@index([leaveTypeId])
+  @@map("leave_balances")
 }
