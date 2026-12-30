@@ -245,6 +245,7 @@ describe('the queue (Redis + worker)', () => {
     const server = createServer(app);
     const realtime = attachRealtime(server, { forwardBusEvents: false });
     await new Promise<void>((resolve) => server.listen(0, resolve));
+    await within(realtime.ready, 3000, 'the Redis subscription');
     const socket: Socket = connectClient(`http://localhost:${(server.address() as AddressInfo).port}`, {
       auth: { token: signAccessToken({ sub: leo.id, role: leo.role }) },
       transports: ['websocket'],
@@ -264,7 +265,14 @@ describe('the queue (Redis + worker)', () => {
       await within(pushed, 3000, 'the live notification'); // Leo's browser heard about it, via the worker's Redis emitter
       expect(await notificationsOf(leo.id, 'task.overdue')).toHaveLength(1);
 
-      const jobs = (await request(app).get('/api/v1/admin/jobs').set('Authorization', authHeader(admin))).body;
+      // The message is sent from INSIDE the job, so the job may need another
+      // moment to be marked as completed
+      const overview = async () => (await request(app).get('/api/v1/admin/jobs').set('Authorization', authHeader(admin))).body;
+      let jobs = await overview();
+      for (let i = 0; i < 40 && jobs.recent[0]?.state !== 'completed'; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        jobs = await overview();
+      }
       expect(jobs.recent[0]).toEqual(
         expect.objectContaining({
           id: res.body.job.id,
@@ -291,6 +299,7 @@ describe('the queue (Redis + worker)', () => {
     const server = createServer(app);
     const realtime = attachRealtime(server, { forwardBusEvents: false });
     await new Promise<void>((resolve) => server.listen(0, resolve));
+    await within(realtime.ready, 3000, 'the Redis subscription');
     const url = `http://localhost:${(server.address() as AddressInfo).port}`;
     const connect = (user: U) =>
       new Promise<Socket>((resolve, reject) => {

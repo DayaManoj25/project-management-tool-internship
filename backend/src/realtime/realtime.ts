@@ -96,6 +96,13 @@ export function attachRealtime(httpServer: HttpServer, { forwardBusEvents = true
   // Two connections: a Redis connection that SUBSCRIBES can't send other commands
   const redis = sharedEnv.REDIS_URL ? { pub: new Redis(sharedEnv.REDIS_URL), sub: new Redis(sharedEnv.REDIS_URL) } : null;
   if (redis) io.adapter(createAdapter(redis.pub, redis.sub));
+  // Resolves once this server really receives messages from Redis: the adapter
+  // subscribes in the background, and Redis answers one connection's commands
+  // in order, so when this extra subscription is confirmed, the adapter's are
+  // too. (Nobody has to wait for it: a browser fetches fresh data whenever it
+  // connects, so a message missed during start-up is harmless.)
+  const ready: Promise<unknown> = redis ? redis.sub.subscribe('teamflow:ready') : Promise.resolve();
+  ready.catch((err: unknown) => logger.error({ err }, 'Live updates: could not subscribe to Redis'));
 
   // AUTHENTICATION, once per connection (the "handshake"), like the
   // `authenticate` middleware does for every HTTP request.
@@ -162,7 +169,14 @@ export function attachRealtime(httpServer: HttpServer, { forwardBusEvents = true
           io.to(projectRoom(projectId)).emit('project:changed', { projectId, taskId, kind, actorId });
           // A removed member gets this last message (their board then finds out it
           // has no access any more) and is taken out of the room.
-          if (kind === 'member.removed' && memberId) io.in(userRoom(memberId)).socketsLeave(projectRoom(projectId));
+          if (kind === 'member.removed' && memberId) {
+            // HERE first, at once (`local`). With the Redis adapter the general
+            // call below only PUBLISHES a request, even for our own sockets, so
+            // the person could still hear the next change until it came back.
+            io.local.in(userRoom(memberId)).socketsLeave(projectRoom(projectId));
+            // ...and on every other API instance, through Redis
+            if (redis) io.in(userRoom(memberId)).socketsLeave(projectRoom(projectId));
+          }
         }),
         subscribe('notifications.changed', ({ userIds }) => {
           if (userIds.length) io.to(userIds.map(userRoom)).emit('notifications:changed');
@@ -173,6 +187,7 @@ export function attachRealtime(httpServer: HttpServer, { forwardBusEvents = true
 
   return {
     io,
+    ready,
     // Disconnects every client and closes the HTTP server too. Needed for a
     // graceful shutdown: server.close() alone waits for open connections, and
     // a WebSocket stays open until someone closes it.

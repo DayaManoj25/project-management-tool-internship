@@ -282,7 +282,7 @@ Changes appear for everyone at once, without a reload: a card moved, added, edit
 - **Rooms:**
   - `user:<id>`: all tabs of one person, joined automatically
   - `project:<id>`: everyone viewing a board, joined with `project:join` after the **same permission check** as `GET /projects/:id`
-  - A removed member is taken out of the project's room immediately.
+  - A removed member is taken out of the project's room immediately: on this server directly, on other instances through Redis.
 - **IDs only, never data:** messages say *what* changed (`{ projectId, taskId, kind, actorId }`); each browser re-fetches through the normal API, which checks permissions again. A socket can never leak what the REST API would refuse, and the cache can never drift from the server.
 - **Wired to the event bus:** services publish `project.changed` / `notifications.changed` after commit; the realtime module turns them into room messages. Services don't know Socket.IO exists.
 - **Reconnects:** rooms are forgotten on reconnect, so the board joins again and re-fetches once to catch up on anything missed while offline. A **Live / Reconnecting…** indicator (dot + text) sits in the board header.

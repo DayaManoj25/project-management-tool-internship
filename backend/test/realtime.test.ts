@@ -6,6 +6,7 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
 import { prisma } from '../src/db/prisma';
+import { publish } from '../src/events/bus';
 import type { Role } from '../src/generated/prisma/client';
 import { signAccessToken } from '../src/modules/auth/tokens';
 import { attachRealtime, type ProjectChangedEvent } from '../src/realtime/realtime';
@@ -23,6 +24,7 @@ let url = '';
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, resolve)); // port 0 = any free port
   url = `http://localhost:${(server.address() as AddressInfo).port}`;
+  await realtime.ready;
 });
 beforeEach(resetDatabase);
 afterAll(async () => {
@@ -134,7 +136,8 @@ describe('connecting', () => {
 
   it('hangs up when the access token expires (the client then reconnects with a fresh one)', async () => {
     const { leo } = await seed();
-    const shortLived = jwt.sign({ sub: leo.id, role: leo.role }, env.JWT_ACCESS_SECRET, { algorithm: 'HS256', expiresIn: 1 });
+    const shortLived = jwt.sign({ sub: leo.id, role: leo.role }, env.JWT_ACCESS_SECRET, { algorithm: 'HS256', expiresIn: 2 });
+    // 2, not 1: token times are whole seconds, so "1" can mean almost nothing left
     const socket = client({ token: shortLived });
     await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
     const reason = await new Promise((resolve) => socket.once('disconnect', resolve));
@@ -207,6 +210,19 @@ describe('project channels', () => {
     await waitFor(mayaTab, 'project:changed', (d) => (d as ProjectChangedEvent).kind === 'task.created');
     await settle();
     expect(leoTab.received).toEqual([]);
+  });
+});
+
+describe('removing a member', () => {
+  it('takes effect on this server at once, without waiting for Redis', async () => {
+    const { maya, leo, project } = await seed();
+    await join(await connectAs(leo), project.id);
+    await join(await connectAs(maya), project.id);
+    const inRoom = () => realtime.io.sockets.adapter.rooms.get(`project:${project.id}`)?.size ?? 0;
+    expect(inRoom()).toBe(2);
+    // No network round trip fits between these two lines
+    await publish('project.changed', { actorId: maya.id, projectId: project.id, taskId: null, kind: 'member.removed', memberId: leo.id });
+    expect(inRoom()).toBe(1);
   });
 });
 
