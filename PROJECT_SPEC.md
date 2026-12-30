@@ -1,164 +1,273 @@
-# TeamFlow: Containerized Project and Team Management Platform
+# TeamFlow: Project Specification
 
-## 1. Abstract
+**Status:** all three planned phases are built, tested and online. This document describes the project as it is now, including [what is not built](#12-not-built-yet).
 
-TeamFlow is a full-stack web application for companies to manage projects, tasks, teams, and employee leave in one place. Admins and managers organize work into workspaces and projects, assign tasks on a kanban board, and see their team's workload. Every team has a Team Board showing each member's name, role, reporting line, current status (Available, Busy, On leave), assigned work, and leave schedule. Members apply for leave, managers approve it, and approved leave shows up on the board and warns when tasks are assigned to someone who is away.
+| | |
+|---|---|
+| Live demo | [teamflow-hiob.onrender.com](https://teamflow-hiob.onrender.com) (free hosting: the first page can take about a minute) |
+| Code | [github.com/DayaManoj25/project-management-tool-internship](https://github.com/DayaManoj25/project-management-tool-internship) |
+| API documentation | [teamflow-hiob.onrender.com/api/docs](https://teamflow-hiob.onrender.com/api/docs) |
+| Design decisions | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
-The entire system runs in Docker containers and starts with one command (`docker compose up`). The project is a rebuilt, properly architected version of an earlier internship prototype, and it is meant to demonstrate Docker, backend, and frontend skills to recruiters. Code quality, documentation, tests, and CI matter as much as features.
+## 1. What it is
 
-## 2. Goals
+TeamFlow is a web application, built as an internship project, where a company manages its projects, tasks, teams and employee leave in one place.
 
-- Demonstrate real-world Docker use: multi-container setup, multi-stage builds, health checks, volumes, separate dev and prod configs
-- Demonstrate clean backend design: REST API, auth, role-based access, migrations, background jobs, tests
-- Demonstrate a polished frontend: kanban board, team board, org chart, dashboard
-- Be deployable live and easy to run locally
+Usually these live in separate tools, so work gets assigned to people who are away, managers can't see who is overloaded, and leave is tracked by hand. In TeamFlow the parts know about each other. Assigning a task to someone who will be on leave shows a warning, and the Team Board shows each person's status next to their workload.
 
-## 3. Tech Stack
+## 2. Try it
+
+Every demo account uses the password `Password123!`. All demo people and data are made up.
+
+| Log in as | Role | Good for seeing |
+|---|---|---|
+| `leo@teamflow.example` | Member | Boards, tasks, comments, requesting leave |
+| `hana@teamflow.example` | Member, leads the Engineering team | Approving the team's leave |
+| `maya@teamflow.example` | Manager | Creating projects, managing project members |
+| `admin@teamflow.example` | Admin | Creating teams, background jobs, everything else |
+
+To see live updates, open the same board in two browsers with two accounts and move a card.
+
+To run it on your own computer you only need Docker Desktop:
+
+```bash
+git clone https://github.com/DayaManoj25/project-management-tool-internship.git
+cd project-management-tool-internship
+docker compose up -d --build     # then open http://localhost
+docker compose down              # stop it; the data is kept
+```
+
+The database and the demo data are created on the first start. For development with hot reload, and the `make` shortcuts, see the [README](README.md#quick-start).
+
+## 3. Technology
 
 | Layer | Choice |
 |---|---|
-| Frontend | React 18 + TypeScript (Vite), Tailwind CSS, TanStack Query, React Router, dnd-kit (drag and drop), Recharts (charts) |
-| Backend | Node.js + TypeScript with Express, Zod for validation |
-| Database | PostgreSQL 16 with Prisma ORM and migrations |
-| Cache and queue | Redis, BullMQ for background jobs |
-| Real-time | Socket.IO |
-| Auth | JWT access + refresh tokens (httpOnly cookie for refresh), bcrypt |
-| Reverse proxy | Nginx |
-| Testing | Jest + Supertest (backend), Vitest + React Testing Library (frontend) |
-| CI/CD | GitHub Actions (lint, test, build Docker images) |
-| Containerization | Docker, Docker Compose |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, dnd-kit (drag and drop), Recharts (chart) |
+| Backend | Node.js 22, TypeScript, Express 5, Zod (input validation) |
+| Database | PostgreSQL 16 with Prisma 7 and migrations |
+| Background jobs | Redis 7 and BullMQ |
+| Live updates | Socket.IO |
+| Login | JWT access tokens, refresh tokens in an httpOnly cookie, bcrypt for passwords |
+| Web server | Nginx as reverse proxy |
+| Tests | Jest and Supertest (backend), Vitest and React Testing Library (frontend) |
+| Code checks | oxlint and Prettier |
+| Pipeline | GitHub Actions |
+| Hosting | Docker Compose locally; Render (app) and Neon (PostgreSQL) online |
 
-## 4. Features
+## 4. Roles
 
-### Phase 1: Core (must be finished first)
+There are two kinds of role. The server checks them on every request.
 
-- **Auth and roles:** register, login, logout, refresh tokens. Global roles: Admin, Manager, Member.
-- **Workspaces and projects:** create, edit, archive. Add members to projects.
-- **Tasks:** title, description, assignee, priority, labels, due date, status, subtasks, comments.
-- **Kanban board:** columns (Todo, In Progress, In Review, Done), drag and drop with persisted ordering, list view toggle, filters.
-- **Basic dashboard:** tasks by status, overdue tasks, progress per project.
+**Company role**, one per person:
 
-### Phase 2: Team Board and Leave Management
+| | Admin | Manager | Member |
+|---|---|---|---|
+| Work in projects they belong to | ✅ | ✅ | ✅ |
+| Request leave, see teams and the org chart | ✅ | ✅ | ✅ |
+| Create workspaces, and projects in workspaces they own | ✅ | ✅ | ❌ |
+| See and manage every project | ✅ | ❌ | ❌ |
+| Create and change teams | ✅ | ❌ | ❌ |
+| Change company roles, run background jobs | ✅ | ❌ | ❌ |
 
-- **Teams:** each team has a lead and around 10 members.
-- **Team Board view:** a card per member showing name, photo, designation, reports-to, current status, and task counts (assigned, in progress, done, overdue). Clicking a member opens their tasks and workload.
-- **Reporting hierarchy:** reports_to relationship (member to team lead to manager), plus an org chart view built from it.
-- **Leave management:**
-  - Members apply for leave (type, dates, reason)
-  - Their manager approves or rejects
-  - Leave balance per member and leave type
-  - Validation: no overlapping requests, exclude weekends, balance check
-- **Integration with tasks:** warn when assigning a task to someone who is on leave before the due date. Show "who is out this week" on the dashboard.
-- **Permissions:** managers see and approve only their own reports' requests; members see only their own leave and tasks.
+**Project role**, one per person per project:
 
-### Phase 3: Real-time, Notifications, Polish
+| | Owner | Member |
+|---|---|---|
+| View the board; create, edit and move tasks; comment; attach files | ✅ | ✅ |
+| Delete tasks | any | only their own |
+| Delete comments and files | any | only their own |
+| Manage members; edit or archive the project | ✅ | ❌ |
 
-- **Live updates via Socket.IO:** task moves, comments, status changes, and leave approvals appear instantly for all viewers.
-- **Notifications:** in-app (and optional email) for task assignment, mentions, leave request, approval, rejection.
-- **Background jobs (BullMQ worker):** overdue task alerts, daily digest, leave balance reset.
-- **Activity log / audit trail:** who changed what and when, per project and per task.
-- **File attachments on tasks** (local volume storage, size and type limits).
+- **Leave approval doesn't depend on the role.** It belongs to the person someone reports to in the org chart, or to an admin. Nobody can approve their own leave.
+- **A project you don't belong to answers "not found"**, exactly like one that doesn't exist.
 
-## 5. Database Schema (starting point)
+## 5. Features
 
-- users (id, name, email, password_hash, role, avatar_url, status, created_at)
-- workspaces (id, name, owner_id)
-- projects (id, workspace_id, name, description, status, created_at)
-- project_members (project_id, user_id, project_role)
-- tasks (id, project_id, parent_task_id, title, description, status, priority, position, assignee_id, reporter_id, due_date, created_at)
-- labels, task_labels
-- comments (id, task_id, user_id, body, created_at)
-- attachments (id, task_id, filename, path, size, uploaded_by)
-- teams (id, name, lead_id)
-- team_members (user_id, team_id, designation, reports_to_user_id)
-- leave_types (id, name, yearly_allowance)
-- leave_requests (id, user_id, leave_type_id, start_date, end_date, reason, status, approved_by, created_at)
-- leave_balances (user_id, leave_type_id, year, used, total)
-- notifications (id, user_id, type, payload, read, created_at)
-- activity_logs (id, actor_id, entity_type, entity_id, action, metadata, created_at)
+### Phase 1: accounts, projects and tasks
 
-Notes: reports_to_user_id is a self-referencing foreign key; fetch the hierarchy with a PostgreSQL recursive CTE. Add indexes on foreign keys and on tasks(project_id, status, position).
+- **Accounts:** sign up, log in, log out, and stay logged in after a reload. New accounts are always members.
+- **Projects:** managers and admins create projects inside a workspace. Archived projects are read-only.
+- **Project members:** see who is in a project, add people, choose owners, remove people, or leave. A project always keeps at least one owner.
+- **Kanban board:** four columns (To do, In progress, In review, Done). Drag cards within and between columns with the mouse or keyboard; the order is saved.
+- **Tasks:** title, description, status, priority, assignee and due date. Cards also show labels and the number of subtasks, comments and files.
+- **Finding tasks:** search, "only mine" and priority filters on the board.
+- **Dashboard:** open, overdue and finished tasks, a tasks-by-status chart, progress per project, your own tasks, who is out this week, and recent activity.
 
-## 6. API Outline (REST, prefix /api/v1)
+### Phase 2: teams and leave
 
-- /auth: register, login, refresh, logout, me
-- /users, /teams, /teams/:id/members, /teams/:id/board, /org-chart
-- /workspaces, /projects, /projects/:id/tasks, /tasks/:id, /tasks/:id/comments, /tasks/:id/attachments
-- /leave-types, /leave-requests, /leave-requests/:id/approve, /leave-requests/:id/reject, /leave-balances
-- /notifications, /dashboard/summary, /activity
-- /health (used by Docker health checks)
+- **Teams:** admins create, rename and delete teams, add people with a job title and a manager, and choose the team lead. A person can be in one team.
+- **Team Board:** one card per member with job title, manager, status and task counts. Clicking a card shows that person's tasks in projects you may see.
+- **Org chart:** the whole reporting tree. Reporting loops are refused.
+- **Leave requests:** choose a type and dates, and see the number of working days before sending. Weekends don't count.
+- **Leave rules:** requests can't overlap, can't exceed the balance and can't cross into the next year. Waiting requests already reserve their days.
+- **Approvals:** the direct manager or an admin approves or rejects, with an optional note. Members can cancel a waiting request, or approved leave that hasn't started.
+- **Leave warning:** the task panel warns when the assignee is on approved leave before the due date. It shows only the dates, because the type of leave is private.
 
-Provide OpenAPI/Swagger docs at /api/docs.
+### Phase 3: live updates, notifications and history
 
-## 7. Docker Requirements
+- **Live updates:** task, comment, file and member changes appear on open boards without a reload. Notifications arrive the same way.
+- **Notifications:** task assigned, @mention, comment on your task, leave requested, approved or rejected, overdue tasks, daily summary, and new yearly leave balances.
+- **History:** who changed what and when, per project and per task.
+- **File attachments:** up to 10 MB per file and 20 files per task. Images, PDF, Office files, text, CSV, Markdown and ZIP are allowed, and the content must match the file type.
+- **Background jobs:** four scheduled jobs. Admins can see their results and start them by hand.
 
-docker-compose.yml (production-like) must run:
+| Job | Default schedule (UTC) | What it does |
+|---|---|---|
+| Overdue alerts | Daily, 08:00 | Notifies people about their overdue tasks |
+| Daily digest | Weekdays, 07:00 | Sends each person one summary of what is overdue and due soon |
+| Leave balance reset | 1 January, 00:05 | Creates everyone's leave balances for the new year |
+| Attachment cleanup | Daily, 03:30 | Deletes stored files that no longer belong to a task |
 
-- **nginx:** serves the built frontend, proxies /api and /socket.io to the backend
-- **frontend:** multi-stage build (node build stage, nginx serve stage)
-- **backend:** multi-stage build, runs as a non-root user
-- **worker:** same image as backend, different command, runs BullMQ jobs
-- **postgres:** persistent named volume, health check
-- **redis:** health check
+### Screens
 
-Also required:
+| Address | Screen |
+|---|---|
+| `/login`, `/register` | Log in, sign up |
+| `/` | Dashboard |
+| `/projects`, `/projects/:id` | Project list, kanban board |
+| `/teams`, `/teams/:id` | Team list, Team Board |
+| `/org-chart` | Org chart |
+| `/leave` | Balances, requests and approvals |
+| `/admin/jobs` | Background jobs (admins) |
 
-- docker-compose.dev.yml with hot reload and mounted source code
-- .env.example with every variable documented; no secrets committed
-- depends_on with health-check conditions
-- Automatic migrations and seed script on first start
-- .dockerignore for every service
-- A Makefile with shortcuts: make up, make down, make logs, make test, make seed
+The app has a dark and a light theme.
 
-## 8. Quality Requirements
-
-- TypeScript strict mode, ESLint, and Prettier
-- Input validation on every endpoint; consistent error format
-- Rate limiting on auth routes, helmet, CORS configured
-- Backend unit and integration tests for auth, permissions, task ordering, and leave logic (target 70%+ coverage on core modules)
-- Frontend tests for key components
-- GitHub Actions: on every push run lint, tests, and Docker image builds
-- Seed data with fake names, teams, tasks, and leave records for demos (no real company data)
-
-## 9. Folder Structure
+## 6. Architecture
 
 ```
-teamflow/
-  backend/
-    src/ (modules: auth, users, teams, projects, tasks, leave, notifications, activity)
-    prisma/ (schema.prisma, migrations, seed.ts)
-    test/
-    Dockerfile
-  frontend/
-    src/ (pages, components, hooks, api, store)
-    Dockerfile
-  nginx/
-    nginx.conf
-  .github/workflows/ci.yml
-  docker-compose.yml
-  docker-compose.dev.yml
-  .env.example
-  Makefile
-  README.md
-  PROJECT_SPEC.md
+Browser ──► Nginx ──┬── /            React app (static files)
+                    ├── /api/        Express API ──► PostgreSQL
+                    └── /socket.io/  live updates ──► Redis ◄── Worker (background jobs)
 ```
 
-## 10. Build approach
+| Container | Job |
+|---|---|
+| `nginx` | The only public entry point. Serves the React app and forwards API and live-update traffic |
+| `backend` | The API and Socket.IO. Runs as a non-root user |
+| `worker` | Same image as the backend, different command. Runs the background jobs |
+| `migrate` | Runs once at start: updates the database tables, adds demo data if empty, then exits |
+| `postgres` | The database |
+| `redis` | The job queue, and messages between the backend and the worker |
 
-- Work one phase at a time. Finish Phase 1 completely (working, tested, running in Docker) before starting Phase 2.
-- Start with the repo skeleton and Docker Compose so `docker compose up` works from day one.
-- Short plan before each step; small conventional commits.
-- Tests for each feature before moving on.
-- Non-obvious design decisions explained in comments or the README.
-- No real company data, names, or branding.
-- Keep the code simple and readable; avoid over-engineering.
+Database, Redis and uploaded files are kept in Docker volumes, so they survive a restart. Settings have defaults for local use and are explained in [.env.example](.env.example). No secrets are stored in the repository.
 
-## 11. Definition of Done
+Decisions worth knowing before changing the code:
 
-- `docker compose up` brings up the whole system with seeded demo data and no manual steps
-- All three roles can log in and see appropriate screens
-- Kanban board, Team Board, leave approval flow, and org chart all work
-- Real-time updates work across two browser windows
-- CI pipeline is green
-- README includes: architecture diagram, feature list, screenshots or GIFs, setup steps, tech choices and why, and a live demo link
-- Deployed to a free host (Render, Railway, or a small VPS)
+- **Live messages carry only ids.** The browser then fetches the data through the normal API, which checks permissions again.
+- **Moving a card updates one row.** Each card has a decimal position, and a moved card gets a value between its two neighbours.
+- **History is saved in the same transaction as the change,** so it can't miss or invent one.
+- **Changes that could collide run in serializable transactions.** Two people can't take the same leave days or remove the last two owners at the same moment.
+- **Jobs are safe to run twice.** A repeated run doesn't send the same notification again.
+
+The reasons behind these are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## 7. Database
+
+17 tables, defined in [backend/prisma/schema.prisma](backend/prisma/schema.prisma).
+
+| Table | Holds |
+|---|---|
+| `users` | Name, email, password hash, company role |
+| `refresh_tokens` | Login sessions (only a hash of each token) |
+| `workspaces` | Groups of projects, each with an owner |
+| `projects` | Name, description, active or archived |
+| `project_members` | Who is in which project, as owner or member |
+| `tasks` | Cards and subtasks (a subtask points to its parent task) |
+| `labels`, `task_labels` | Labels of a workspace, and which tasks have them |
+| `comments` | Comments on tasks |
+| `attachments` | File name, type, size and uploader; the file itself is on disk |
+| `teams` | Name and team lead |
+| `team_members` | Job title and who the person reports to |
+| `leave_types` | Name and days per year |
+| `leave_requests` | Dates, working days, reason, status, who decided |
+| `leave_balances` | Total and used days per person, type and year |
+| `activity_logs` | The history |
+| `notifications` | Messages for one person, read or unread |
+
+## 8. API
+
+A REST API under `/api/v1` with 64 operations. The [interactive documentation](https://teamflow-hiob.onrender.com/api/docs) lists every one and lets you try it. A test fails if a route is missing from it.
+
+| Area | Paths |
+|---|---|
+| Login | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me` |
+| People | `/users`, `/users/:id`, `/users/:id/tasks`, `/users/:id/availability`, `/users/:id/role` |
+| Workspaces | `/workspaces`, `/workspaces/:id` |
+| Projects | `/projects`, `/projects/:id`, and below it `/members`, `/tasks`, `/labels`, `/activity` |
+| Tasks | `/tasks/:id`, and below it `/position`, `/comments`, `/attachments`, `/activity` |
+| Teams | `/teams`, `/teams/:id`, `/teams/:id/board`, `/teams/:id/members`, `/org-chart` |
+| Leave | `/leave-types`, `/leave-balances`, `/leave-requests`, and `/leave-requests/:id` with `/approve`, `/reject`, `/cancel` |
+| Other | `/dashboard`, `/activity`, `/notifications`, `/admin/jobs`, `/health` |
+
+Errors always have the same form: `{ "error": { "code": "...", "message": "..." } }`, plus `details` for invalid input.
+
+## 9. Security
+
+- **Passwords** are stored as bcrypt hashes. A wrong email and a wrong password give the same answer.
+- **Access tokens** last 15 minutes and are kept only in the browser's memory.
+- **Refresh tokens** last 7 days and are replaced at every use. If an old one is used again, all of that person's sessions end. (On the public demo only that token is refused, because many visitors share the same logins.)
+- **Request limits:** 10 login or sign-up attempts per address in 15 minutes, and 600 API requests per minute.
+- **Input** is validated on the server for every request that sends data.
+- **Files** are stored under random names and always downloaded, never opened as a page.
+- **Browser protection:** strict security headers, and no other website may call the API.
+
+## 10. Quality
+
+- **Tests:** more than 300 for the backend, run against a real PostgreSQL and Redis, and more than 100 for the frontend.
+- **Coverage:** the pipeline fails if the backend drops below 95% of statements or 85% of branches.
+- **Pipeline:** every push to `main` and every pull request runs the code checks and tests. It then builds the Docker images, starts the whole system and checks that login, the dashboard and live updates work.
+- **Going live:** a push to `main` goes online by itself, but only after all checks have passed.
+
+## 11. Folder structure
+
+```
+backend/
+  src/modules/     one folder per feature: auth, users, workspaces, projects, tasks,
+                   attachments, teams, leave, dashboard, activity, notifications, admin
+  src/events/      messages between features ("a task was assigned")
+  src/realtime/    Socket.IO
+  src/jobs/        background jobs
+  src/middleware/  login check, role check, validation, error format
+  prisma/          database schema, migrations, demo data
+  test/            API tests
+frontend/
+  src/pages/       one file per screen
+  src/features/    larger parts of screens: board, projects, teams, notifications...
+  src/components/  shared pieces: layout, side panel, avatar
+  src/lib/         API client, types, formatting
+  src/auth/, src/realtime/, src/theme/
+nginx/             reverse proxy settings and security headers
+deploy/            putting it online
+docs/              ARCHITECTURE.md, DEPLOY.md, screenshots
+scripts/           checks run by the pipeline
+.github/workflows/ the pipeline
+```
+
+To follow one feature from start to end, begin with leave: [`LeavePage.tsx`](frontend/src/pages/LeavePage.tsx) (screen), [`leave.routes.ts`](backend/src/modules/leave/leave.routes.ts) (API) and [`leave.service.ts`](backend/src/modules/leave/leave.service.ts) (rules).
+
+## 12. Not built yet
+
+**Works in the API, but has no screen:**
+
+- Editing a project's name or description, and archiving or restoring it
+- Creating subtasks and choosing a task's labels (the board shows their count and the labels)
+- Editing a comment (adding and deleting work on screen)
+- Changing someone's company role
+- Renaming a workspace
+
+**Not built at all:**
+
+- Password reset, email verification and email notifications: the app sends no email
+- Creating new labels or leave types (they come with the demo data)
+- Setting yourself to "Busy", and uploading a profile photo (people are shown by their initials)
+- A list view of tasks, as an alternative to the board
+- Automatic browser tests; the main flows were checked in a real browser by hand and with scripts outside the repository
+
+**Limits of the free live demo:**
+
+- It sleeps when nobody visits, and scheduled jobs run only while it is awake.
+- Uploaded files disappear when it restarts.
+- The demo data starts fresh if it is more than 6 hours old when the app starts, so don't store anything real in it.
+
+[docs/DEPLOY.md](docs/DEPLOY.md) also explains how to run it on your own server without these sleep and file limits.

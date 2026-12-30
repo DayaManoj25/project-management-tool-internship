@@ -36,7 +36,7 @@ TeamFlow brings projects, tasks, teams and leave together in one place, so each 
 ## Features
 
 - **Projects:** sign up, create projects, add people and choose who is an owner
-- **Kanban boards:** drag and drop, subtasks, labels, priorities, comments with @mentions, file attachments
+- **Kanban boards:** drag and drop, priorities, due dates, comments with @mentions, file attachments
 - **Live updates:** other people's changes and your notifications appear without a reload
 - **Teams:** a Team Board with everyone's status and workload, and an org chart; admins create teams and decide who reports to whom
 - **Leave:** balances, requests and approvals, with a warning when you assign work to someone who will be away
@@ -133,7 +133,7 @@ Interactive documentation: **`/api/docs`** (http://localhost:5173/api/docs in de
 
 ## Tests and CI
 
-The backend has 300+ tests against a real PostgreSQL and Redis, including races between concurrent requests. The frontend has 70+ tests of logic and full user flows. CI fails if backend coverage drops below 95% of statements or 85% of branches.
+The backend has 300+ tests against a real PostgreSQL and Redis, including races between concurrent requests. The frontend has 100+ tests of logic and full user flows. CI fails if backend coverage drops below 95% of statements or 85% of branches.
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and on every pull request:
 
