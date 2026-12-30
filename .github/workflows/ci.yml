@@ -135,6 +135,10 @@ jobs:
       - name: Live updates smoke test
         run: bash scripts/smoke-live-updates.sh http://localhost
 
+      # The React app's security headers (CSP, nosniff, framing...) through Nginx
+      - name: Security headers smoke test
+        run: bash scripts/smoke-security-headers.sh http://localhost
+
       - name: Show logs if something failed
         if: failure()
         run: docker compose logs --no-color

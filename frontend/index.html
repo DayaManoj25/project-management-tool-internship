@@ -5,15 +5,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TeamFlow</title>
-    <!-- Apply the saved theme BEFORE the page is drawn (no white flash).
-         Default is dark; see src/theme/theme.tsx. -->
-    <script>
-      try {
-        if (localStorage.getItem('teamflow-theme') !== 'light') document.documentElement.classList.add('dark')
-      } catch (e) {
-        document.documentElement.classList.add('dark')
-      }
-    </script>
+    <!-- Apply the saved theme before the page is drawn (no white flash).
+         A blocking file, not inline code: see public/theme-init.js -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -4,7 +4,17 @@
 
 A containerized project and team management platform: projects, kanban tasks, team boards, and leave management.
 
-> 🚧 Work in progress. Built step by step. See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full plan.
+**Stack:** React 19 · TypeScript · Tailwind · Express 5 · PostgreSQL 16 · Prisma · Redis · BullMQ · Socket.IO · Docker Compose · Nginx · GitHub Actions
+
+![Kanban board with live updates](docs/screenshots/board.png)
+
+| | |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) **Dashboard:** open and overdue work, progress, who is out this week | ![Task panel](docs/screenshots/task-panel.png) **Task panel:** edit, attachments, comments with @mentions, history |
+| ![Team Board](docs/screenshots/team-board.png) **Team Board:** who is who, who is on leave, everyone's workload | ![Leave](docs/screenshots/leave.png) **Leave:** balances, requests, manager approvals |
+| ![Notifications](docs/screenshots/notifications.png) **Notifications:** pushed live, one click to the task | ![Background jobs](docs/screenshots/background-jobs.png) **Background jobs:** schedules, run now, results (admins) |
+
+All names and data in the screenshots are made-up demo data. Built step by step; see [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full plan.
 
 ## Current status
 
@@ -36,7 +46,9 @@ A containerized project and team management platform: projects, kanban tasks, te
 - [x] Step 19: Live updates (Socket.IO)
 - [x] Step 20: Background worker (BullMQ)
 - [x] Step 21: File attachments
-- [ ] Step 22: Polish (API docs, security headers, screenshots)
+- [x] Step 22: Polish (API docs, linting and formatting, security headers, coverage gate, screenshots)
+
+**Phase 3 complete.**
 
 ## Quick start
 
@@ -128,6 +140,8 @@ Browser ──► Nginx :80 ──┬── /            → React build (static
 ```
 
 ## API
+
+**Interactive documentation: `/api/docs`** (http://localhost:5173/api/docs in development, http://localhost/api/docs with `make up`). The raw OpenAPI 3.1 document is at `/api/docs/openapi.json`. Request schemas are generated from the same zod schemas that validate requests, and a test compares the documented operations with Express's real route table **in both directions**, so a route can't be added, renamed or removed without its documentation.
 
 Base URL: `/api/v1`. Errors always use one format:
 `{ "error": { "code": "INVALID_CREDENTIALS", "message": "...", "details": [...] } }`
@@ -367,15 +381,22 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 
 | Job | What it checks |
 |---|---|
-| **Backend** | `npm ci`, Prisma client generation, typecheck, all API tests with coverage against real Postgres 16 and Redis 7 service containers |
-| **Frontend** | `npm ci`, lint (oxlint), Vitest tests, production build (includes `tsc -b`) |
-| **Docker** | Builds the production images, starts the whole stack with Compose, waits for the API through Nginx, then smoke-tests it: the SPA is served, deep links work, a demo user can log in and load the dashboard, and live updates work through Nginx (WebSocket upgrade, real token accepted, fake token refused: [`scripts/smoke-live-updates.sh`](scripts/smoke-live-updates.sh)) |
+| **Backend** | `npm ci`, Prisma client generation, typecheck, type-aware lint, format check, all API tests against real Postgres 16 and Redis 7 service containers with a minimum coverage |
+| **Frontend** | `npm ci`, lint (oxlint), format check, Vitest tests, production build (includes `tsc -b`) |
+| **Docker** | Builds the production images, starts the whole stack with Compose, waits for the API through Nginx, then smoke-tests it: the SPA is served, deep links work, a demo user can log in and load the dashboard, and live updates work through Nginx (WebSocket upgrade, real token accepted, fake token refused: [`scripts/smoke-live-updates.sh`](scripts/smoke-live-updates.sh)), and that every page carries the security headers |
 
 The Docker job only runs when the other two pass. Superseded runs are cancelled, and the workflow token is read-only.
 
+### Code quality
+
+- **Linting:** [oxlint](https://oxc.rs) in both packages (it implements ESLint's rules). The backend also runs its **type-aware** checks, such as promises nobody awaits (`no-floating-promises`) or async functions passed where errors would be lost (`no-misused-promises`). Why not ESLint itself: typescript-eslint needs TypeScript's JavaScript API, which TypeScript 7 (the native compiler used here) doesn't offer.
+- **Formatting:** Prettier (`npm run format`, checked in CI). The one-off formatting commit is listed in `.git-blame-ignore-revs`.
+- **Coverage gate:** CI fails below 95% statements/functions/lines or 85% branches on the backend.
+
 ### Security middleware
 
-- **Helmet:** security headers (`X-Content-Type-Options: nosniff`, HSTS, CSP, `X-Frame-Options`), and hides `X-Powered-By`.
+- **Web app headers (Nginx):** [`nginx/security-headers.conf`](nginx/security-headers.conf) adds a strict **Content-Security-Policy** (scripts only from our own origin, no inline scripts, no framing), `nosniff`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`. It's included in every location that serves the app, because Nginx drops inherited `add_header` lines in a location that sets its own. [`scripts/smoke-security-headers.sh`](scripts/smoke-security-headers.sh) checks them in CI.
+- **Helmet (API):** security headers (`X-Content-Type-Options: nosniff`, HSTS, CSP, `X-Frame-Options`), and hides `X-Powered-By`.
 - **CORS:** allowlist from `CORS_ORIGINS` (empty by default: the frontend is same-origin through Nginx/Vite, so no other site may call the API from a browser).
 - **Logging:** structured JSON logs (pino) with one line per request: method, path (query strings are left out because they can contain personal data), status, duration and a request ID (from Nginx's `$request_id`, else a UUID). `Authorization`/cookie headers are redacted. Pretty-printed in development.
 
@@ -418,7 +439,8 @@ Then open http://localhost:4000/api/v1/health. You should see `{"status":"ok", .
 teamflow/
   backend/     Express + TypeScript REST API, src/events (event bus), src/realtime (Socket.IO)
   frontend/    React + TypeScript (Vite) app: src/lib (API client), src/auth, src/pages, src/features, src/realtime
-  nginx/       Nginx reverse proxy config
-  scripts/     Smoke tests (live updates through the proxy)
+  nginx/       Nginx reverse proxy config and security headers
+  scripts/     Smoke tests (live updates, security headers)
+  docs/        README screenshots
   .github/     CI pipeline (GitHub Actions)
 ```
