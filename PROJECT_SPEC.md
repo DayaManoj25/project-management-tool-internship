@@ -107,6 +107,7 @@ There are two kinds of role. The server checks them on every request.
 ### Phase 3: live updates, notifications and history
 
 - **Live updates:** task, comment, file and member changes appear on open boards without a reload. Notifications arrive the same way.
+- **Editing together:** if a colleague changes the task you have open, the form shows it. If you both changed the same field, you are told before you replace their value.
 - **Notifications:** task assigned, @mention, comment on your task, leave requested, approved or rejected, overdue tasks, daily summary, and new yearly leave balances.
 - **History:** who changed what and when, per project and per task.
 - **File attachments:** up to 10 MB per file and 20 files per task. Images, PDF, Office files, text, CSV, Markdown and ZIP are allowed, and the content must match the file type.

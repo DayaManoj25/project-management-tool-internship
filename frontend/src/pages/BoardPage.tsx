@@ -53,6 +53,8 @@ export function BoardPage() {
     queryKey: ['tasks', projectId],
     queryFn: ({ signal }) => api<{ tasks: Task[] }>(`/projects/${projectId}/tasks`, { signal }),
     enabled: validId,
+    // Coming back to the board: nobody told us what changed while it was closed
+    refetchOnMount: 'always',
   })
 
   const filtering = search.trim() !== '' || onlyMine || priority !== ''

@@ -7,7 +7,8 @@ import { ThemeProvider } from '../theme/ThemeProvider'
 
 // The whole real app (router, auth, data cache), opened at `path`
 export function renderApp(path = '/') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // staleTime as in main.tsx: with the default (0), a page that wrongly shows old data would pass
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
   return render(
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>

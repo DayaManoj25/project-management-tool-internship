@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from './lib/api'
 // Expected dates are built with the app's own helpers: the display follows the
 // machine's locale ("Dec 29" in en-US, "29 Dec" in en-IN), so tests must not hard-code it.
-import { formatDateRange, formatDueDate, todayIso } from './lib/format'
+import { formatDateRange, formatDueDate, formatFullDate, todayIso } from './lib/format'
 import type {
   Attachment,
   Dashboard,
@@ -534,8 +534,10 @@ describe('task panel', () => {
     await user.selectOptions(within(panel).getByLabelText('Assignee'), '7')
     fireEvent.change(within(panel).getByLabelText('Due date'), { target: { value: '2030-03-15' } })
 
-    expect(await within(panel).findByRole('status')).toHaveTextContent(
-      `Hana Kimura is on leave ${formatDateRange('2030-03-04T00:00:00.000Z', '2030-03-06T00:00:00.000Z')}, before the due date`,
+    await waitFor(() =>
+      expect(within(panel).getByRole('status')).toHaveTextContent(
+        `Hana Kimura is on leave ${formatDateRange('2030-03-04T00:00:00.000Z', '2030-03-06T00:00:00.000Z')}, before the due date`,
+      ),
     )
 
     await user.click(within(panel).getByRole('button', { name: 'Save changes' }))
@@ -569,6 +571,188 @@ describe('task panel', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.queryByText('Fix login bug')).not.toBeInTheDocument()
     expect(backend.count('GET', '/tasks/1/activity?pageSize=20')).toBe(1) // only when the panel opened
+  })
+})
+
+// The panel stays open while other people keep working on the same task
+describe('task panel while someone else changes the same task', () => {
+  const start: Task = { ...card(1, 'Fix login bug', 'TODO'), dueDate: '2030-03-15T00:00:00.000Z' }
+
+  async function openPanel(patchAnswer: () => Response | Promise<Response> = () => json(200, { task: start, warnings: [] })) {
+    let task = start
+    let members: ProjectDetail['members'] = [
+      { userId: 4, projectRole: 'MEMBER', user: { ...leo, avatarUrl: null } },
+      { userId: 7, projectRole: 'OWNER', user: { id: 7, name: 'Hana Kimura', avatarUrl: null, email: 'hana@teamflow.example' } },
+    ]
+    const backend = fakeBackend({
+      ...projectRoutes,
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: leo }),
+      'GET /projects/1': () => json(200, { project: { ...website, members, _count: { tasks: 1 } } }),
+      'GET /projects/1/tasks': () => json(200, { tasks: [task] }),
+      'GET /tasks/1/activity?pageSize=20': () => json(200, emptyActivity),
+      'GET /tasks/1/comments': () => json(200, { comments: [] }),
+      'GET /tasks/1/attachments': () => json(200, { attachments: [] }),
+      'PATCH /tasks/1': patchAnswer,
+    })
+    renderApp('/projects/1?task=1')
+    const panel = within(await screen.findByRole('dialog', { name: 'Task details' }))
+    act(() => lastSocket().serverConnect())
+    return {
+      panel,
+      patches: () => backend.calls.filter((c) => c.method === 'PATCH').map((c) => JSON.parse(String(c.init.body)) as unknown),
+      // A colleague saves something: the server has it, and tells this browser
+      async colleagueSaves(changed: Partial<Task>) {
+        task = { ...task, ...changed }
+        const before = backend.count('GET', '/projects/1/tasks')
+        act(() => lastSocket().serverSend('project:changed', { projectId: 1, taskId: 1, kind: 'task.updated', actorId: 7 }))
+        await waitFor(() => expect(backend.count('GET', '/projects/1/tasks')).toBe(before + 1))
+        await act(async () => {}) // the new cards are on screen
+      },
+      hanaIsRemoved() {
+        members = members.filter((m) => m.userId !== 7)
+        act(() => lastSocket().serverSend('project:changed', { projectId: 1, taskId: null, kind: 'member.removed', actorId: 7 }))
+      },
+      quietly: (changed: Partial<Task>) => (task = { ...task, ...changed }), // saved, but this browser isn't told
+    }
+  }
+  const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+  const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  it('shows their changes in the fields I did not touch, and never sends those fields', async () => {
+    const user = userEvent.setup()
+    const { panel, patches, colleagueSaves } = await openPanel()
+    type(panel.getByLabelText('Title'), 'Fix login bug on phones')
+    await colleagueSaves({
+      description: 'Only on Safari',
+      dueDate: '2030-04-01T00:00:00.000Z',
+      priority: 'URGENT',
+      assignee: { id: 7, name: 'Hana Kimura', avatarUrl: null },
+    })
+
+    await waitFor(() => expect(panel.getByLabelText('Due date')).toHaveValue('2030-04-01'))
+    expect(panel.getByLabelText('Description')).toHaveValue('Only on Safari')
+    expect(panel.getByLabelText('Priority')).toHaveValue('URGENT')
+    expect(panel.getByLabelText('Assignee')).toHaveValue('7')
+    expect(panel.getByLabelText('Title')).toHaveValue('Fix login bug on phones') // what I typed stays
+    expect(panel.queryByText(/while you were editing/)).not.toBeInTheDocument() // different fields: no problem
+
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    await closed()
+    expect(patches()).toEqual([{ title: 'Fix login bug on phones' }])
+  })
+
+  it('sends nothing when only the colleague changed something', async () => {
+    const user = userEvent.setup()
+    const { panel, patches, colleagueSaves } = await openPanel()
+    await colleagueSaves({ title: 'Fix login', description: null, dueDate: null, assignee: null })
+    await waitFor(() => expect(panel.getByLabelText('Title')).toHaveValue('Fix login'))
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    await closed()
+    expect(patches()).toEqual([])
+  })
+
+  it('says so before I replace a change to the same field, and can take theirs instead', async () => {
+    const user = userEvent.setup()
+    const { panel, patches, colleagueSaves } = await openPanel()
+    type(panel.getByLabelText('Title'), 'My title')
+    type(panel.getByLabelText('Due date'), '2030-05-05')
+    await colleagueSaves({ title: 'Their title', dueDate: '2030-04-01T00:00:00.000Z' })
+
+    expect(await panel.findByText(/The title was changed to “Their title” while you were editing/)).toBeInTheDocument()
+    expect(panel.getByText(/The due date was changed to/)).toHaveTextContent(formatFullDate('2030-04-01'))
+    expect(panel.getByLabelText('Title')).toHaveValue('My title')
+    type(panel.getByLabelText('Due date'), '2030-05-06') // typing on doesn't hide the notice
+    expect(panel.getByText(/The due date was changed to/)).toBeInTheDocument()
+
+    await user.click(panel.getByRole('button', { name: 'Use the new title' }))
+    expect(panel.getByLabelText('Title')).toHaveValue('Their title')
+    expect(panel.getByLabelText('Title')).toHaveFocus() // the button is gone: the focus moves to its field
+    expect(panel.queryByText(/The title was changed/)).not.toBeInTheDocument()
+
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    await closed()
+    expect(patches()).toEqual([{ dueDate: '2030-05-06' }]) // mine, knowingly
+  })
+
+  it('sends emptied fields as null', async () => {
+    const user = userEvent.setup()
+    const { panel, patches } = await openPanel()
+    type(panel.getByLabelText('Description'), '  ')
+    type(panel.getByLabelText('Due date'), '')
+    await user.selectOptions(panel.getByLabelText('Assignee'), '')
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    await closed()
+    expect(patches()).toEqual([{ description: null, dueDate: null, assigneeId: null }])
+  })
+
+  it('forgets a chosen assignee who leaves the project, so the rest can still be saved', async () => {
+    const user = userEvent.setup()
+    const { panel, patches, hanaIsRemoved } = await openPanel()
+    type(panel.getByLabelText('Title'), 'New title')
+    await user.selectOptions(panel.getByLabelText('Assignee'), '7')
+    hanaIsRemoved()
+    await waitFor(() => expect(panel.queryByRole('option', { name: 'Hana Kimura' })).not.toBeInTheDocument())
+    expect(panel.getByLabelText('Assignee')).toHaveValue('4') // as saved
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    await closed()
+    expect(patches()).toEqual([{ title: 'New title' }])
+  })
+
+  it('does not report my own save as a change by someone else', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    const { panel, colleagueSaves } = await openPanel(() => new Promise<Response>((resolve) => (answer = resolve)))
+    type(panel.getByLabelText('Title'), 'Mine')
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    type(panel.getByLabelText('Title'), 'Mine and more') // typing on while it is being saved
+    await colleagueSaves({ title: 'Mine' }) // the live message about MY save comes before its answer
+    expect(panel.queryByText(/while you were editing/)).not.toBeInTheDocument()
+    answer(json(200, { task: start, warnings: [] }))
+    await closed()
+  })
+
+  it('loads the cards again when I come back to the board, where no message could reach me', async () => {
+    const user = userEvent.setup()
+    const { panel, quietly } = await openPanel()
+    await user.click(panel.getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('link', { name: 'Projects' }))
+    quietly({ title: 'Renamed meanwhile' })
+    await user.click(await screen.findByRole('link', { name: /Website Redesign/ }))
+    expect(await screen.findByRole('button', { name: 'Renamed meanwhile' })).toBeInTheDocument()
+  })
+
+  it('has no conflict when both chose the same value, or when I went back to the saved one', async () => {
+    const user = userEvent.setup()
+    const { panel, patches, colleagueSaves } = await openPanel()
+    type(panel.getByLabelText('Priority'), 'URGENT')
+    type(panel.getByLabelText('Title'), 'Something else')
+    type(panel.getByLabelText('Title'), 'Fix login bug') // changed my mind
+    await colleagueSaves({ priority: 'URGENT', title: 'Their title' })
+    await waitFor(() => expect(panel.getByLabelText('Title')).toHaveValue('Their title'))
+    expect(panel.queryByText(/while you were editing/)).not.toBeInTheDocument()
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    await closed()
+    expect(patches()).toEqual([])
+  })
+
+  it('keeps what I typed when saving fails, and says when a text was emptied', async () => {
+    const user = userEvent.setup()
+    let fail = true
+    const { panel, patches, colleagueSaves } = await openPanel(() => {
+      if (!fail) return json(200, { task: start, warnings: [] })
+      fail = false
+      return json(500, { error: { code: 'INTERNAL', message: 'Something went wrong' } })
+    })
+    type(panel.getByLabelText('Description'), 'My description')
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    expect(await panel.findByRole('alert')).toHaveTextContent('Something went wrong')
+    await colleagueSaves({ description: null })
+    expect(await panel.findByText(/The description was removed while you were editing/)).toBeInTheDocument()
+    expect(panel.getByLabelText('Description')).toHaveValue('My description')
+    await user.click(panel.getByRole('button', { name: 'Save changes' }))
+    await closed()
+    expect(patches()).toEqual([{ description: 'My description' }, { description: 'My description' }])
   })
 })
 

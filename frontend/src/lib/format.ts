@@ -12,6 +12,11 @@ export function formatDueDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
+// With the year, for text without other context: "Apr 1, 2030"
+export function formatFullDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
 // Overdue = due date before TODAY (local calendar day) and not done yet
 export function isOverdue(dueDate: string | null, status: TaskStatus, today = new Date()): boolean {
   if (!dueDate || status === 'DONE') return false
