@@ -208,7 +208,7 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 | `/register` | Sign up; new accounts are always members |
 | `/` | Dashboard: totals, tasks-by-status chart (with a table view), progress per project, overdue tasks, your open tasks, who is out this week, recent activity |
 | `/projects` | Your projects (archived ones are marked). Managers and admins create new ones here, in a workspace they own or a new one |
-| `/projects/:id` | Kanban board: search, "Me" and priority filters; drag cards within and between columns (mouse or keyboard); add tasks; click a title to edit a task (warns **before saving** if the assignee is on leave before the due date), with its attachments, comments and history; archived projects are read-only |
+| `/projects/:id` | Kanban board: search, "Me" and priority filters; drag cards within and between columns (mouse or keyboard); add tasks; click a title to edit a task (warns **before saving** if the assignee is on leave before the due date), with its attachments, comments and history; archived projects are read-only. **Members panel** (click the avatars): see who is in the project or leave it; project owners and admins also add people, change roles and remove them |
 | `/teams` | Teams with their lead and size |
 | `/teams/:id` | Team Board: a card per member (designation, manager, status, workload); click a card to see their tasks |
 | `/org-chart` | The reporting tree, level by level |
@@ -220,7 +220,7 @@ React 19 + TypeScript (Vite), Tailwind CSS v4, TanStack Query, React Router, dnd
 - **Server data** is cached by TanStack Query under keys like `['tasks', projectId]`. 4xx errors are not retried.
 - **Drag and drop is optimistic:** the card stays where you dropped it immediately. The app then sends `PATCH /tasks/:id/position { status, afterTaskId }` and refetches the real order. If the server refuses, it rolls back and shows the error.
 - The UI hides most actions the user can't perform, but **the backend enforces every permission**. Hiding a button is not security.
-- **Tests:** pure board logic, the API client's refresh logic, and full flows (login, sign up, session restore, logout, creating a project, dashboard, board, add task, 404, task panel, comments, attachments, teams, leave, notifications, background jobs) rendered against a fake backend. Live updates use a **fake socket** that the test drives like a server (connect, drop, send a message, refuse a token). Drag and drop was also checked in a real browser, since jsdom has no layout.
+- **Tests:** pure board logic, the API client's refresh logic, and full flows (login, sign up, session restore, logout, creating a project, project members, dashboard, board, add task, 404, task panel, comments, attachments, teams, leave, notifications, background jobs) rendered against a fake backend. Live updates use a **fake socket** that the test drives like a server (connect, drop, send a message, refuse a token). Drag and drop was also checked in a real browser, since jsdom has no layout.
 
 ## Security headers, CORS and logging
 

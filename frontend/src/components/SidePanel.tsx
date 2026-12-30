@@ -1,9 +1,9 @@
 import { X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 // A panel that slides in from the right (Team Board member tasks, task editor).
-// A labelled dialog; Escape or the X button closes it, and the keyboard focus
-// goes back to where it was (usually the button that opened the panel).
+// A labelled dialog; Escape or the X button closes it. The keyboard focus moves
+// into the panel, and back to where it was (usually the opening button) at the end.
 export function SidePanel({
   title,
   icon,
@@ -17,9 +17,14 @@ export function SidePanel({
 }) {
   // Remembered during the first render, before anything inside takes the focus
   const [opener] = useState(() => document.activeElement)
+  const panelRef = useRef<HTMLElement>(null)
   useEffect(() => {
+    const panel = panelRef.current
+    // A form's autoFocus field keeps the focus
+    if (panel && !panel.contains(document.activeElement)) panel.focus()
     return () => {
-      if (opener instanceof HTMLElement) opener.focus()
+      // Still on the page = React's development-only extra run, not a real close
+      if (!panel?.isConnected && opener instanceof HTMLElement) opener.focus()
     }
   }, [opener])
 
@@ -31,9 +36,11 @@ export function SidePanel({
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
       role="dialog"
       aria-label={title}
-      className="fixed inset-y-0 right-0 z-20 flex w-full max-w-md flex-col border-l border-line bg-sidebar shadow-2xl"
+      className="fixed inset-y-0 right-0 z-20 flex w-full max-w-md flex-col border-l border-line bg-sidebar shadow-2xl focus:outline-none"
     >
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">

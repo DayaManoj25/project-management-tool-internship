@@ -69,13 +69,18 @@ export function RegisterPage() {
         <input
           type="email"
           required
-          autoComplete="email"
+          autoComplete="off"
+          aria-describedby="email-hint"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
           className={authInput}
         />
       </label>
+      {/* The people list shows every email to everyone who is logged in */}
+      <p id="email-hint" className="-mt-3 text-xs text-muted">
+        This is a public demo: everyone who logs in can see this, so use a made-up email. Accounts are deleted regularly.
+      </p>
       <label className="block text-sm">
         <span className="font-medium">Password</span>
         {/* new-password: password managers offer to create a strong one */}

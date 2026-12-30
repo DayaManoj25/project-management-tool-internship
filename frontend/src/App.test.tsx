@@ -1037,7 +1037,7 @@ describe('sign up', () => {
     await fill(user)
 
     expect(await screen.findByRole('heading', { name: 'Your projects' })).toBeInTheDocument()
-    expect(await screen.findByText(/You are not in any project yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Ask a project owner to add you/)).toBeInTheDocument()
     const sent = backend.calls.find((c) => c.path === '/auth/register')
     expect(JSON.parse(String(sent?.init.body))).toEqual({ name: 'Nia New', email: 'nia@example.com', password: 'long-enough-1' })
     // logged in with the new session: the next request carries its token
@@ -1216,5 +1216,176 @@ describe('creating a project', () => {
     renderApp('/projects')
     await screen.findByText('Website Redesign')
     expect(screen.queryByRole('button', { name: 'New project' })).not.toBeInTheDocument()
+  })
+})
+
+describe('project members', () => {
+  const person = (id: number, name: string): User => ({ ...leo, id, name, email: `${name.split(' ')[0]!.toLowerCase()}@teamflow.example` })
+  const member = (u: User, projectRole: 'OWNER' | 'MEMBER') => ({ userId: u.id, projectRole, user: u })
+  const maya: User = { ...person(2, 'Maya Fernandes'), role: 'MANAGER' }
+  const hana = person(7, 'Hana Kimura')
+
+  function setup(me: User, status: ProjectDetail['status'] = 'ACTIVE', extra: Parameters<typeof fakeBackend>[0] = {}) {
+    let members = [member(maya, 'OWNER'), member(leo, 'MEMBER')]
+    const backend = fakeBackend({
+      'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+      'GET /auth/me': () => json(200, { user: me }),
+      ...projectRoutes,
+      'GET /projects/1': () => json(200, { project: { ...website, status, members, _count: { tasks: 0 } } }),
+      'GET /projects/1/tasks': () => json(200, { tasks: [] }),
+      'GET /users?pageSize=50': () => json(200, { users: [hana, leo, maya], page: 1, pageSize: 50, total: 3 }),
+      'GET /users?pageSize=50&search=zz': () => json(200, { users: [], page: 1, pageSize: 50, total: 0 }),
+      'POST /projects/1/members': () => {
+        members = [...members, member(hana, 'MEMBER')]
+        return json(201, { member: members.at(-1) })
+      },
+      'DELETE /projects/1/members/4': () => {
+        members = members.filter((m) => m.userId !== 4)
+        return json(204, null)
+      },
+      ...extra,
+    })
+    return backend
+  }
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    renderApp('/projects/1')
+    await user.click(await screen.findByRole('button', { name: 'Members (2)' }))
+    return screen.findByRole('dialog', { name: 'Members' })
+  }
+
+  it('lets an owner find someone and add them; people already in the project are not offered', async () => {
+    const user = userEvent.setup()
+    const backend = setup(maya)
+    const panel = await open(user)
+    const candidates = await within(panel).findByRole('list', { name: 'People you can add' })
+    expect(
+      within(candidates)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Add Hana Kimura'])
+
+    await user.click(within(candidates).getByRole('button', { name: 'Add Hana Kimura' }))
+    expect(await within(panel).findByText('Hana Kimura was added')).toBeInTheDocument()
+    const sent = backend.calls.find((c) => c.method === 'POST' && c.path === '/projects/1/members')
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ userId: 7, projectRole: 'MEMBER' })
+    expect(await within(panel).findByRole('combobox', { name: 'Role of Hana Kimura' })).toHaveValue('MEMBER')
+    expect(screen.getByRole('button', { name: 'Members (3)' })).toBeInTheDocument()
+    // Her Add button is gone; the keyboard focus stays close by, not at the top of the page
+    await waitFor(() => expect(within(panel).getByRole('heading', { name: 'Add people' })).toHaveFocus())
+
+    await user.type(within(panel).getByRole('searchbox', { name: 'Find people' }), 'zz')
+    expect(await within(panel).findByText('Nobody else found for “zz”.')).toBeInTheDocument()
+    expect(within(panel).getByText('Search results: 0')).toBeInTheDocument()
+  })
+
+  it('removes someone after asking, and does nothing when you say no', async () => {
+    const user = userEvent.setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const backend = setup(maya)
+    const panel = await open(user)
+    await user.click(within(panel).getByRole('button', { name: 'Remove Leo Martins' }))
+    expect(backend.count('DELETE', '/projects/1/members/4')).toBe(0)
+    confirm.mockReturnValue(true)
+    await user.click(within(panel).getByRole('button', { name: 'Remove Leo Martins' }))
+    expect(await within(panel).findByText('Leo Martins was removed')).toBeInTheDocument()
+    await waitFor(() => expect(backend.count('GET', '/projects/1/tasks')).toBe(2)) // their tasks are unassigned now
+  })
+
+  it('keeps the buttons disabled until the new list has arrived', async () => {
+    const user = userEvent.setup()
+    let release = () => {}
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    let members = [member(maya, 'OWNER'), member(leo, 'MEMBER')]
+    let first = true
+    setup(maya, 'ACTIVE', {
+      'GET /projects/1': async () => {
+        if (!first) await slow
+        first = false
+        return json(200, { project: { ...website, status: 'ACTIVE', members, _count: { tasks: 0 } } })
+      },
+      'PATCH /projects/1/members/4': () => {
+        members = [member(maya, 'OWNER'), member(leo, 'OWNER')]
+        return json(200, { member: members[1] })
+      },
+    })
+    const panel = await open(user)
+    const role = within(panel).getByRole('combobox', { name: 'Role of Leo Martins' })
+    await user.selectOptions(role, 'OWNER')
+    expect(await within(panel).findByText('Leo Martins is now an owner')).toBeInTheDocument()
+    expect(role).toBeDisabled()
+    expect(role).toHaveValue('OWNER') // the chosen role, not the old one
+    release()
+    await waitFor(() => expect(role).toBeEnabled())
+    expect(role).toHaveValue('OWNER')
+  })
+
+  it('asks before you give up your own owner role, but not when you change someone else', async () => {
+    const user = userEvent.setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    let leosRole: 'OWNER' | 'MEMBER' = 'OWNER'
+    const backend = setup(maya, 'ACTIVE', {
+      'GET /projects/1': () =>
+        json(200, {
+          project: { ...website, status: 'ACTIVE', members: [member(maya, 'OWNER'), member(leo, leosRole)], _count: { tasks: 0 } },
+        }),
+      'PATCH /projects/1/members/4': () => {
+        leosRole = 'MEMBER'
+        return json(200, { member: member(leo, leosRole) })
+      },
+    })
+    const panel = await open(user)
+    const own = within(panel).getByRole('combobox', { name: 'Role of Maya Fernandes' })
+    await user.selectOptions(own, 'MEMBER')
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(backend.count('PATCH', '/projects/1/members/2')).toBe(0)
+    expect(own).toHaveValue('OWNER')
+
+    await user.selectOptions(within(panel).getByRole('combobox', { name: 'Role of Leo Martins' }), 'MEMBER')
+    expect(await within(panel).findByText('Leo Martins is now a member')).toBeInTheDocument()
+    expect(confirm).toHaveBeenCalledOnce()
+  })
+
+  it('moves the keyboard focus into the panel and back to the button afterwards', async () => {
+    const user = userEvent.setup()
+    setup(leo)
+    const panel = await open(user)
+    expect(panel).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Members (2)' })).toHaveFocus()
+  })
+
+  it("shows the server's reason when the last owner would lose the role, and loads the list again", async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const backend = setup(maya, 'ACTIVE', {
+      'PATCH /projects/1/members/2': () => json(409, { error: { code: 'LAST_OWNER', message: 'A project must keep at least one owner' } }),
+    })
+    const panel = await open(user)
+    await user.selectOptions(within(panel).getByRole('combobox', { name: 'Role of Maya Fernandes' }), 'MEMBER')
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('A project must keep at least one owner')
+    expect(within(panel).getByRole('combobox', { name: 'Role of Maya Fernandes' })).toHaveValue('OWNER')
+    await waitFor(() => expect(backend.count('GET', '/projects/1')).toBe(2))
+  })
+
+  it('a plain member can only look and leave, which leads back to the projects page', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const backend = setup(leo)
+    const panel = await open(user)
+    expect(within(panel).queryByRole('combobox')).not.toBeInTheDocument()
+    expect(within(panel).queryByText('Add people')).not.toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'Leave project' }))
+    expect(await screen.findByRole('heading', { name: 'Your projects' })).toBeInTheDocument()
+    expect(backend.count('DELETE', '/projects/1/members/4')).toBe(1)
+    expect(backend.count('GET', '/projects/1')).toBe(1) // no request for a project they can't see any more
+  })
+
+  it('is read-only in an archived project, even for its owner', async () => {
+    const user = userEvent.setup()
+    setup(maya, 'ARCHIVED')
+    const panel = await open(user)
+    expect(within(panel).getByText('Maya Fernandes')).toBeInTheDocument()
+    expect(within(panel).queryByRole('combobox')).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Leave project' })).not.toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, History, Plus, Search, UserRound } from 'lucide-react'
+import { ArrowLeft, History, Plus, Search, UserRound, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/auth-context'
@@ -8,6 +8,7 @@ import { PageHeader, ghostButton, primaryButton } from '../components/PageHeader
 import { ProjectActivityPanel } from '../features/activity/ProjectActivityPanel'
 import { KanbanBoard } from '../features/board/KanbanBoard'
 import { TaskPanel } from '../features/board/TaskPanel'
+import { MembersPanel } from '../features/projects/MembersPanel'
 import { ApiError, api } from '../lib/api'
 import type { ProjectDetail, Task, TaskPriority, TaskStatus } from '../lib/types'
 import { LiveIndicator } from '../realtime/LiveIndicator'
@@ -37,6 +38,7 @@ export function BoardPage() {
       return params
     })
   const [activityOpen, setActivityOpen] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
   // Live updates: other people's changes to this board appear without a reload
   useProjectChannel(validId ? projectId : null)
 
@@ -96,11 +98,19 @@ export function BoardPage() {
           <>
             <LiveIndicator />
             {/* Small gaps, not overlap: overlapping initials hide letters ("LM" -> "LI") */}
-            <div className="mr-2 flex gap-1" aria-label="Project members">
-              {p.members.map((m) => (
+            <button
+              type="button"
+              onClick={() => setMembersOpen(true)}
+              aria-label={`Members (${p.members.length})`}
+              title="Members"
+              className="mr-2 flex items-center gap-1 rounded-xl p-1.5 hover:bg-surface-2"
+            >
+              {p.members.slice(0, 5).map((m) => (
                 <Avatar key={m.userId} user={m.user} size="sm" />
               ))}
-            </div>
+              {p.members.length > 5 && <span className="text-xs text-muted">+{p.members.length - 5}</span>}
+              <Users size={16} className="ml-1 text-muted" aria-hidden />
+            </button>
             <button type="button" className={ghostButton} onClick={() => setActivityOpen(true)}>
               <History size={16} aria-hidden /> Activity
             </button>
@@ -170,6 +180,7 @@ export function BoardPage() {
           onOpenTask={(task) => setOpenTaskId(task.id)}
         />
       </div>
+      {membersOpen && <MembersPanel key={p.id} project={p} onClose={() => setMembersOpen(false)} />}
       {activityOpen && <ProjectActivityPanel projectId={p.id} onClose={() => setActivityOpen(false)} />}
       {openTask && (
         // key: a different task gets a fresh form (no leftover edits)

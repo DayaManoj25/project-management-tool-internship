@@ -48,7 +48,7 @@ export function ProjectsPage() {
           <p className="text-muted">
             {canCreate
               ? 'No projects yet. Create your first one with “New project”.'
-              : 'You are not in any project yet. Projects appear here once you have been added to one.'}
+              : 'You are not in any project yet. Ask a project owner to add you, then reload this page.'}
           </p>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
