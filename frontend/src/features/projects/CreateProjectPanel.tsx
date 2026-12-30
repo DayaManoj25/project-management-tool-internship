@@ -5,9 +5,9 @@ import { useAuth } from '../../auth/auth-context'
 import { ghostButton, primaryButton } from '../../components/PageHeader'
 import { SidePanel } from '../../components/SidePanel'
 import { api, formError } from '../../lib/api'
+import { panelInput } from '../../lib/form-styles'
 import type { Workspace } from '../../lib/types'
 
-const field = 'mt-1.5 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-ink focus:border-accent focus:outline-none'
 const NEW = 'new'
 
 // New project: managers and admins. It belongs to a workspace you own (admins:
@@ -103,15 +103,21 @@ export function CreateProjectPanel({ onClose }: { onClose: () => void }) {
           )}
           <label className="block">
             <span className="font-medium">Project name</span>
-            <input required autoFocus maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={field} />
+            <input required autoFocus maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={panelInput} />
           </label>
           <label className="block">
             <span className="font-medium">Description</span> <span className="text-muted">(optional)</span>
-            <textarea rows={4} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} className={field} />
+            <textarea
+              rows={4}
+              maxLength={2000}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className={panelInput}
+            />
           </label>
           <label className="block">
             <span className="font-medium">Workspace</span>
-            <select value={workspace} onChange={(e) => setChosen(e.target.value)} className={field}>
+            <select value={workspace} onChange={(e) => setChosen(e.target.value)} className={panelInput}>
               {mine.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
@@ -129,7 +135,7 @@ export function CreateProjectPanel({ onClose }: { onClose: () => void }) {
                 value={workspaceName}
                 onChange={(e) => setWorkspaceName(e.target.value)}
                 placeholder="e.g. a department"
-                className={field}
+                className={panelInput}
               />
             </label>
           )}

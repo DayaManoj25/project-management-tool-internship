@@ -9,6 +9,7 @@ export const userIdParamsSchema = idParamsSchema;
 export const listUsersQuerySchema = z.object({
   search: z.string().trim().min(1).max(100).optional(),
   role: z.enum(Role).optional(),
+  team: z.enum(['none']).optional(), // none = only people who are in no team yet
   ...paginationFields,
 });
 

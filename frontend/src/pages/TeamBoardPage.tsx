@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Crown } from 'lucide-react'
-import { useState } from 'react'
+import { AlertTriangle, ArrowLeft, Crown, Settings2 } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { useAuth } from '../auth/auth-context'
 import { Avatar } from '../components/Avatar'
-import { PageHeader } from '../components/PageHeader'
+import { PageHeader, ghostButton } from '../components/PageHeader'
 import { SidePanel } from '../components/SidePanel'
+import { ManageTeamPanel } from '../features/teams/ManageTeamPanel'
 import { ApiError, api } from '../lib/api'
 import { PRESENCE, STATUS_DOTS, STATUS_LABELS, dueLabel } from '../lib/format'
 import type { TeamBoard, UserSummary, UserTask } from '../lib/types'
@@ -17,7 +19,12 @@ type Member = TeamBoard['members'][number]
 export function TeamBoardPage() {
   const teamId = Number(useParams().teamId)
   const validId = Number.isInteger(teamId) && teamId > 0
+  const { state } = useAuth()
+  const isAdmin = state.status === 'authenticated' && state.user.role === 'ADMIN'
+  // One side panel at a time: a person's tasks, or managing the team
   const [selected, setSelected] = useState<UserSummary | null>(null)
+  const [managing, setManaging] = useState(false)
+  const managePanel = useRef<{ mayClose: () => boolean }>(null)
 
   const { data, error } = useQuery({
     queryKey: ['team-board', teamId],
@@ -26,7 +33,9 @@ export function TeamBoardPage() {
   })
 
   if (!validId || (error instanceof ApiError && error.status === 404)) return <NotFoundPage what="team" />
-  if (error)
+  // Only without data: a refresh that fails must not close the panel and lose
+  // what someone typed in it
+  if (error && !data)
     return (
       <p role="alert" className="p-6 text-danger">
         Could not load the team: {error.message}
@@ -41,17 +50,40 @@ export function TeamBoardPage() {
         title={board.name}
         subtitle={
           <Link to="/teams" className="inline-flex items-center gap-1 hover:text-ink">
-            <ArrowLeft size={14} aria-hidden /> All teams · {board.members.length} members
+            <ArrowLeft size={14} aria-hidden /> All teams · {board.members.length} {board.members.length === 1 ? 'member' : 'members'}
           </Link>
+        }
+        actions={
+          isAdmin && (
+            <button
+              type="button"
+              className={ghostButton}
+              onClick={() => {
+                setSelected(null)
+                setManaging(true)
+              }}
+            >
+              <Settings2 size={16} aria-hidden /> Manage team
+            </button>
+          )
         }
       />
       <ul aria-label="Team members" className="grid gap-4 p-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {board.members.map((member) => (
           <li key={member.user.id}>
-            <MemberCard member={member} onOpen={() => setSelected(member.user)} />
+            <MemberCard
+              member={member}
+              onOpen={() => {
+                if (managePanel.current && !managePanel.current.mayClose()) return
+                setManaging(false)
+                setSelected(member.user)
+              }}
+            />
           </li>
         ))}
       </ul>
+      {/* key: another team gets a fresh panel */}
+      {managing && <ManageTeamPanel ref={managePanel} key={board.id} board={board} onClose={() => setManaging(false)} />}
       {selected && <MemberTasksPanel user={selected} onClose={() => setSelected(null)} />}
     </div>
   )

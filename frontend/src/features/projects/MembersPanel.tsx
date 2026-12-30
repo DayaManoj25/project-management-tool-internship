@@ -1,13 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, UserMinus, UserPlus } from 'lucide-react'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { UserMinus } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useAuth } from '../../auth/auth-context'
 import { Avatar } from '../../components/Avatar'
-import { ghostButton } from '../../components/PageHeader'
+import { PanelMessages } from '../../components/PanelMessages'
 import { SidePanel } from '../../components/SidePanel'
 import { api, formError } from '../../lib/api'
-import type { ProjectDetail, ProjectMember, ProjectRole, User } from '../../lib/types'
+import type { ProjectDetail, ProjectMember, ProjectRole } from '../../lib/types'
+import { useKeepFocus } from '../../lib/useKeepFocus'
+import { PeopleSearch } from '../people/PeopleSearch'
 
 type Change =
   | { type: 'add'; userId: number; name: string }
@@ -25,7 +27,6 @@ export function MembersPanel({ project, onClose }: { project: ProjectDetail; onC
   const [done, setDone] = useState('')
   const messages = useRef<HTMLDivElement>(null)
   const addHeading = useRef<HTMLHeadingElement>(null)
-  const usedControl = useRef<Element | null>(null)
 
   const writable = project.status !== 'ARCHIVED'
   const iAmIn = project.members.some((m) => m.userId === me?.id)
@@ -63,28 +64,12 @@ export function MembersPanel({ project, onClose }: { project: ProjectDetail; onC
   })
   const changingRole = change.isPending && change.variables.type === 'role' ? change.variables : null
 
-  // The used button was disabled or is gone, and with it the keyboard focus.
-  // Give it back to the same control, or to the closest place that still exists.
-  const justAdded = change.isSuccess && change.variables.type === 'add'
-  useEffect(() => {
-    const control = usedControl.current
-    // Still focused: keep watching, it can disappear when the new list arrives
-    if (change.isPending || !control || (control === document.activeElement && control !== document.body)) return
-    usedControl.current = null
-    if (document.activeElement !== document.body) return
-    const target =
-      control instanceof HTMLElement && control !== document.body && control.isConnected
-        ? control
-        : justAdded
-          ? addHeading.current
-          : messages.current
-    target?.focus({ preventScroll: true })
-  }, [change.isPending, justAdded, project.members])
+  const justAdded = change.variables?.type === 'add'
+  const rememberFocus = useKeepFocus(change.isPending, justAdded ? addHeading : messages)
 
   function start(c: Change) {
     setDone('')
-    // Now, not in onMutate: by then the button can be disabled and without focus
-    usedControl.current = document.activeElement
+    rememberFocus()
     change.mutate(c)
   }
 
@@ -106,22 +91,7 @@ export function MembersPanel({ project, onClose }: { project: ProjectDetail; onC
   return (
     <SidePanel title="Members" onClose={onClose}>
       <div className="space-y-6 text-sm">
-        {/* Sticky: visible even when you clicked something far down the list */}
-        <div
-          ref={messages}
-          tabIndex={-1}
-          className={`sticky -top-5 z-10 -mx-5 bg-sidebar px-5 focus:outline-none ${done || change.error ? 'py-3' : ''}`}
-        >
-          {change.error && (
-            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-danger">
-              {formError(change.error)}
-            </p>
-          )}
-          {/* Always there, so screen readers announce the text when it appears */}
-          <p role="status" className={done ? 'rounded-xl bg-accent-soft px-3 py-2 text-ink' : 'sr-only'}>
-            {done}
-          </p>
-        </div>
+        <PanelMessages ref={messages} error={change.error && formError(change.error)} done={done} />
 
         <ul aria-label="People in this project" className="space-y-3">
           {project.members.map((m) => (
@@ -167,12 +137,19 @@ export function MembersPanel({ project, onClose }: { project: ProjectDetail; onC
 
         {!canManage && writable && <p className="text-xs text-muted">Only project owners and admins can add or remove people.</p>}
         {canManage && (
-          <AddPeople
-            headingRef={addHeading}
-            memberIds={project.members.map((m) => m.userId)}
-            busy={change.isPending}
-            onAdd={(user) => start({ type: 'add', userId: user.id, name: user.name })}
-          />
+          <section aria-labelledby="add-people" className="border-t border-line pt-5">
+            <h3 id="add-people" ref={addHeading} tabIndex={-1} className="mb-3 font-semibold">
+              Add people
+            </h3>
+            <PeopleSearch
+              listLabel="People you can add"
+              action="Add"
+              exceptIds={project.members.map((m) => m.userId)}
+              busy={change.isPending}
+              nobodyLeft="Everyone is already in this project."
+              onPick={(user) => start({ type: 'add', userId: user.id, name: user.name })}
+            />
+          </section>
         )}
         {iAmIn && writable && (
           <button
@@ -186,94 +163,5 @@ export function MembersPanel({ project, onClose }: { project: ProjectDetail; onC
         )}
       </div>
     </SidePanel>
-  )
-}
-
-function AddPeople({
-  headingRef,
-  memberIds,
-  busy,
-  onAdd,
-}: {
-  headingRef: RefObject<HTMLHeadingElement | null>
-  memberIds: number[]
-  busy: boolean
-  onAdd: (user: User) => void
-}) {
-  const [text, setText] = useState('')
-  // Search when typing pauses, not on every key
-  const [search, setSearch] = useState('')
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(text.trim()), 250)
-    return () => clearTimeout(timer)
-  }, [text])
-
-  const { data, error, isPending, refetch } = useQuery({
-    queryKey: ['users', search],
-    queryFn: ({ signal }) =>
-      api<{ users: User[]; total: number }>(`/users?pageSize=50${search ? `&search=${encodeURIComponent(search)}` : ''}`, { signal }),
-  })
-  const people = (data?.users ?? []).filter((u) => !memberIds.includes(u.id))
-
-  return (
-    <section aria-labelledby="add-people" className="border-t border-line pt-5">
-      <h3 id="add-people" ref={headingRef} tabIndex={-1} className="mb-3 font-semibold">
-        Add people
-      </h3>
-      {/* For screen readers: what the search found */}
-      <p role="status" className="sr-only">
-        {search && data ? `Search results: ${people.length}` : ''}
-      </p>
-      <label className="flex items-center gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-muted focus-within:border-accent">
-        <Search size={16} aria-hidden />
-        <input
-          type="search"
-          maxLength={100}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Name or email"
-          aria-label="Find people"
-          className="w-full bg-transparent text-ink placeholder:text-faint focus:outline-none"
-        />
-      </label>
-      {error ? (
-        <div className="mt-3">
-          <p role="alert" className="text-danger">
-            Could not load people: {formError(error)}
-          </p>
-          <button type="button" className={ghostButton} onClick={() => void refetch()}>
-            Try again
-          </button>
-        </div>
-      ) : isPending ? (
-        <p className="mt-3 text-muted">Loading…</p>
-      ) : people.length === 0 ? (
-        <p className="mt-3 text-muted">
-          {search
-            ? `Nobody else found for “${search}”.`
-            : data.total > data.users.length
-              ? 'Type a name to find more people.'
-              : 'Everyone is already in this project.'}
-        </p>
-      ) : (
-        <ul aria-label="People you can add" className="mt-3 space-y-2">
-          {people.map((u) => (
-            <li key={u.id} className="flex items-center gap-3">
-              <Avatar user={u} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate">{u.name}</p>
-                <p className="truncate text-xs text-muted">{u.email}</p>
-              </div>
-              <button type="button" className={ghostButton} disabled={busy} onClick={() => onAdd(u)} aria-label={`Add ${u.name}`}>
-                <UserPlus size={15} aria-hidden /> Add
-              </button>
-            </li>
-          ))}
-          {data && data.total > data.users.length && (
-            <li className="text-xs text-muted">Only the first {data.users.length} are shown. Search to find others.</li>
-          )}
-        </ul>
-      )}
-    </section>
   )
 }

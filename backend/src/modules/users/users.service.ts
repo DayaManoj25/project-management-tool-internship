@@ -12,9 +12,10 @@ import type { ListUsersQuery } from './users.schemas';
 
 // The company directory: any logged-in user can list and search colleagues
 // (needed later to pick task assignees and project members).
-export async function listUsers({ search, role, page, pageSize }: ListUsersQuery) {
+export async function listUsers({ search, role, team, page, pageSize }: ListUsersQuery) {
   const where: Prisma.UserWhereInput = {
     ...(role && { role }),
+    ...(team === 'none' && { teamMembership: null }),
     ...(search && {
       // case-insensitive "contains" on name OR email (SQL: ILIKE '%maya%')
       OR: [{ name: { contains: search, mode: 'insensitive' } }, { email: { contains: search, mode: 'insensitive' } }],

@@ -38,7 +38,7 @@ TeamFlow brings projects, tasks, teams and leave together in one place, so each 
 - **Projects:** sign up, create projects, add people and choose who is an owner
 - **Kanban boards:** drag and drop, subtasks, labels, priorities, comments with @mentions, file attachments
 - **Live updates:** other people's changes and your notifications appear without a reload
-- **Teams:** a Team Board with everyone's status and workload, and an org chart
+- **Teams:** a Team Board with everyone's status and workload, and an org chart; admins create teams and decide who reports to whom
 - **Leave:** balances, requests and approvals, with a warning when you assign work to someone who will be away
 - **History:** who changed what and when, per project and per task
 - **Background jobs:** overdue alerts, a daily digest, the yearly leave reset, cleanup of leftover files

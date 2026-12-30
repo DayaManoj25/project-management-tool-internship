@@ -1,15 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import { AuthProvider } from './auth/AuthProvider'
 import { setAccessToken } from './lib/api'
 // Expected dates are built with the app's own helpers: the display follows the
 // machine's locale ("Dec 29" in en-US, "29 Dec" in en-IN), so tests must not hard-code it.
 import { formatDateRange, formatDueDate, todayIso } from './lib/format'
-import { ThemeProvider } from './theme/ThemeProvider'
 import type {
   Attachment,
   Dashboard,
@@ -24,6 +19,7 @@ import type {
 } from './lib/types'
 import { fakeBackend, json } from './test/fake-backend'
 import { lastSocket } from './test/fake-socket'
+import { renderApp } from './test/render-app'
 
 // COMPONENT/FLOW tests: render the real app (router, auth, data cache) against
 // a fake backend and use it like a person would: read text, type, click.
@@ -61,21 +57,6 @@ const card = (id: number, title: string, status: Task['status']): Task => ({
   labels: [{ id: 1, name: 'bug', color: '#d73a4a' }],
   _count: { subtasks: 0, comments: 2, attachments: 0 },
 })
-
-function renderApp(path = '/') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={[path]}>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </MemoryRouter>
-      </QueryClientProvider>
-    </ThemeProvider>,
-  )
-}
 
 const projectRoutes = {
   'GET /projects?pageSize=100': () => json(200, { projects: [website], page: 1, pageSize: 100, total: 1 }),
@@ -1365,6 +1346,25 @@ describe('project members', () => {
     expect(await within(panel).findByRole('alert')).toHaveTextContent('A project must keep at least one owner')
     expect(within(panel).getByRole('combobox', { name: 'Role of Maya Fernandes' })).toHaveValue('OWNER')
     await waitFor(() => expect(backend.count('GET', '/projects/1')).toBe(2))
+  })
+
+  it('keeps the board and the panel when a refresh fails', async () => {
+    const user = userEvent.setup()
+    let loads = 0
+    const members = [member(maya, 'OWNER'), member(leo, 'MEMBER')]
+    const broken = () => json(500, { error: { code: 'INTERNAL', message: 'Something went wrong' } })
+    setup(maya, 'ACTIVE', {
+      'GET /projects/1': () =>
+        ++loads === 1 ? json(200, { project: { ...website, status: 'ACTIVE', members, _count: { tasks: 0 } } }) : broken(),
+      'PATCH /projects/1/members/4': broken,
+    })
+    const panel = await open(user)
+    await user.selectOptions(within(panel).getByRole('combobox', { name: 'Role of Leo Martins' }), 'OWNER')
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('Something went wrong')
+    await waitFor(() => expect(loads).toBe(2))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50))) // time for the failed refresh to reach the screen
+    expect(screen.getByRole('dialog', { name: 'Members' })).toBeInTheDocument()
+    expect(screen.queryByText(/Could not load the board/)).not.toBeInTheDocument()
   })
 
   it('a plain member can only look and leave, which leads back to the projects page', async () => {

@@ -72,7 +72,9 @@ export function BoardPage() {
   if (!validId || notFound) return <NotFoundPage what="project" />
 
   const error = project.error ?? tasks.error
-  if (error)
+  // Only without data: a refresh that fails must not close an open panel and
+  // lose what someone typed in it
+  if (error && !(project.data && tasks.data))
     return (
       <p role="alert" className="p-6 text-danger">
         Could not load the board: {error.message}

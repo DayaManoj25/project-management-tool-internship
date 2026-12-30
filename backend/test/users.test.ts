@@ -48,6 +48,22 @@ describe('GET /api/v1/users', () => {
     expect(byRole.body.users.map((u: { role: string }) => u.role)).toEqual(['ADMIN']);
   });
 
+  it('can list only the people who are in no team yet', async () => {
+    const { admin, manager, member } = await seedUsers();
+    await prisma.team.create({
+      data: { name: 'Platform', leadId: manager.id, members: { create: { userId: manager.id, designation: 'Team Lead' } } },
+    });
+    const free = await request(app).get('/api/v1/users?team=none').set('Authorization', authHeader(member));
+    expect(free.body.users.map((u: { id: number }) => u.id)).toEqual([admin.id, member.id]);
+    expect(free.body.total).toBe(2);
+
+    // together with a search
+    const found = await request(app).get('/api/v1/users?team=none&search=ma').set('Authorization', authHeader(member));
+    expect(found.body.users).toEqual([]);
+    const invalid = await request(app).get('/api/v1/users?team=1').set('Authorization', authHeader(member));
+    expect(invalid.status).toBe(400);
+  });
+
   it('paginates with page and pageSize', async () => {
     const { member } = await seedUsers();
     const res = await request(app).get('/api/v1/users?page=2&pageSize=2').set('Authorization', authHeader(member));
