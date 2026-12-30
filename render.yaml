@@ -1,0 +1,20 @@
+# Render "Blueprint": creates the free one-container demo from this repository.
+# Guide: docs/DEPLOY.md, "The quick way". Database: a free Neon project.
+services:
+  - type: web
+    name: teamflow
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    # Answered without the database, so Render's checks don't keep Neon awake
+    healthCheckPath: /api/docs/openapi.json
+    envVars:
+      - key: DATABASE_URL
+        sync: false # asked once when you create it; never stored in the repository
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # Render's own proxies + Nginx in the container
+      - key: TRUST_PROXY_HOPS
+        value: "3"

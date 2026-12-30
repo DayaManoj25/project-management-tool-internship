@@ -149,6 +149,7 @@ teamflow/
   backend/     Express + TypeScript REST API, src/modules (features), src/events, src/realtime, src/jobs
   frontend/    React + TypeScript (Vite) app: src/lib (API client), src/auth, src/pages, src/features, src/realtime
   nginx/       Nginx reverse proxy config and security headers
+  deploy/      Putting it online: HTTPS server setup, one-container version for Render
   scripts/     Smoke tests (live updates, security headers)
   docs/        ARCHITECTURE.md (design notes) and screenshots
   .github/     CI pipeline (GitHub Actions)

@@ -144,6 +144,10 @@ jobs:
       - name: Security headers smoke test
         run: bash scripts/smoke-security-headers.sh http://localhost
 
+      # The one-container version for free hosts (deploy/render) must keep building
+      - name: Build the one-container image
+        run: docker build -f deploy/render/Dockerfile -t teamflow-render .
+
       - name: Show logs if something failed
         if: failure()
         run: docker compose logs --no-color
