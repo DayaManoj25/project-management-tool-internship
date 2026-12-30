@@ -1,0 +1,10 @@
+# HTTPS entry point. SITE_DOMAIN comes from .env (docker-compose.deploy.yml).
+{$SITE_DOMAIN} {
+	# "Always use HTTPS for this site" for the next 180 days (HSTS)
+	header Strict-Transport-Security "max-age=15552000"
+	header -Server
+
+	# Caddy replaces any X-Forwarded-For a visitor sends with the address it
+	# really sees; Nginx then adds Caddy's. That's why TRUST_PROXY_HOPS is 2.
+	reverse_proxy nginx:80
+}

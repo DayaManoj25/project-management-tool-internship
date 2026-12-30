@@ -1,6 +1,7 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
@@ -25,6 +26,7 @@ import { createWorkspacesRouter } from './modules/workspaces/workspaces.routes';
 export interface AppOptions {
   // Tests pass a high limit so many logins in a row don't hit the rate limiter
   authRateLimitMax?: number;
+  apiRateLimitPerMinute?: number;
 }
 
 // app.ts only BUILDS the Express app; it does not start listening on a port.
@@ -33,12 +35,12 @@ export interface AppOptions {
 export function createApp(options: AppOptions = {}) {
   const app = express();
 
-  // We run behind ONE proxy (Nginx in prod, Vite in dev). Each appends the
-  // client's address to X-Forwarded-For; trusting exactly one hop makes req.ip
-  // that REAL client IP, so rate limiting counts per user, not "everyone = the
-  // proxy's IP". (Only the LAST entry is trusted: anything before it was sent
-  // by the client and could be fake.)
-  app.set('trust proxy', 1);
+  // We run behind a known number of proxies: Nginx in prod or Vite in dev (1),
+  // plus Caddy for HTTPS when deployed (2). Each appends the address it saw to
+  // X-Forwarded-For; trusting exactly that many hops makes req.ip the REAL
+  // client IP, so rate limiting counts per user, not "everyone = the proxy's
+  // IP". (Entries further back were sent by the client and could be fake.)
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   // ORDER MATTERS: middleware runs top to bottom for every request.
 
@@ -88,6 +90,21 @@ export function createApp(options: AppOptions = {}) {
     res.json(openApiDocument);
   });
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument, { customSiteTitle: 'TeamFlow API docs' }));
+
+  // A general limit for everything below (login has its own, stricter one).
+  // Not for the health check above: Docker and monitors must always get an answer.
+  app.use(
+    '/api/v1',
+    rateLimit({
+      windowMs: 60 * 1000,
+      limit: options.apiRateLimitPerMinute ?? env.API_RATE_LIMIT_PER_MINUTE,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      handler: (_req, res) => {
+        res.status(429).json({ error: { code: 'TOO_MANY_REQUESTS', message: 'Too many requests, please slow down' } });
+      },
+    }),
+  );
 
   // Feature modules, each with its own router
   app.use('/api/v1/auth', createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }));

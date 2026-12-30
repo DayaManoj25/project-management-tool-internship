@@ -66,6 +66,8 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build   #
 docker compose down --remove-orphans   # stop either stack (data is kept in volumes)
 ```
 
+To put it online with HTTPS, follow [docs/DEPLOY.md](docs/DEPLOY.md).
+
 No `.env` file is needed for a local demo; every variable has a default. To customize, `cp .env.example .env` and edit it.
 
 ### Demo accounts

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import request from 'supertest';
 import { createApp } from '../src/app';
+import { env } from '../src/config/env';
 import { prisma } from '../src/db/prisma';
 import { subscribe } from '../src/events/bus';
 import type { Role } from '../src/generated/prisma/client';
@@ -158,6 +159,18 @@ describe('uploading', () => {
     });
     const res = await upload(leo, task.id, PNG, 'one-more.png');
     expect([res.status, res.body.error.code]).toEqual([409, 'TOO_MANY_ATTACHMENTS']);
+  });
+
+  it('refuses uploads once all attachments together reach the storage limit', async () => {
+    const { leo, task, other } = await seed();
+    const limit = env.UPLOAD_TOTAL_LIMIT_MB * 1024 * 1024;
+    const row = { taskId: other.id, filename: 'big.zip', storageKey: '00000000-0000-4000-8000-000000000001', mimeType: 'application/zip' };
+    const { id } = await prisma.attachment.create({ data: { ...row, size: limit - 1 } });
+    expect((await upload(leo, task.id, PNG, 'fits.png')).status).toBe(201);
+    const res = await upload(leo, task.id, PNG, 'too-much.png');
+    expect([res.status, res.body.error.code]).toEqual([507, 'STORAGE_FULL']);
+    await prisma.attachment.delete({ where: { id } }); // space again
+    expect((await upload(leo, task.id, PNG, 'fits-again.png')).status).toBe(201);
   });
 
   it('only project members can upload, and not into an archived project', async () => {

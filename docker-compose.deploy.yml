@@ -1,0 +1,62 @@
+# TeamFlow: DEPLOYMENT on a public server (HTTPS). Guide: docs/DEPLOY.md
+#
+# Layered ON TOP of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.deploy.yml up -d --build
+# On the server, .env sets COMPOSE_FILE, so a plain `docker compose ...` works.
+#
+#   Browser --https--> Caddy :443 --> Nginx --> app, API, live updates
+
+# Keep each container's log under ~30 MB: a small disk must not fill up with logs
+x-logging: &small-logs
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  # Caddy gets and renews the HTTPS certificate by itself (Let's Encrypt),
+  # and sends http:// visitors to https://.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env, e.g. teamflow-example.duckdns.org}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates. Keep this volume: asking for new ones too often gets
+      # refused by Let's Encrypt for days.
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "${PUBLIC_HTTP_PORT:-80}:80"
+      - "${PUBLIC_HTTPS_PORT:-443}:443"
+    depends_on:
+      - nginx
+    logging: *small-logs
+
+  nginx:
+    ports: !reset [] # only Caddy is public
+    logging: *small-logs
+
+  backend:
+    environment:
+      # No defaults here: a public server must not start with the demo secret
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      COOKIE_SECURE: "true" # the login cookie travels over HTTPS only
+      TRUST_PROXY_HOPS: 2 # Caddy + Nginx
+      # The demo logins are public. Set to "false" in .env if the accounts are real people's.
+      SHARED_DEMO_LOGINS: ${SHARED_DEMO_LOGINS:-true}
+    logging: *small-logs
+
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    logging: *small-logs
+
+  redis:
+    logging: *small-logs
+
+  worker:
+    logging: *small-logs
+
+volumes:
+  caddy_data:
+  caddy_config:

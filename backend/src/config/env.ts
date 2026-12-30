@@ -25,6 +25,29 @@ const envSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
 
+  // How many proxies stand in front of the API and add to X-Forwarded-For:
+  //   1 = Nginx (or Vite in development)
+  //   2 = Caddy (HTTPS) + Nginx, as in docker-compose.deploy.yml
+  // Too low: everyone looks like the proxy and shares ONE login limit.
+  // Too high: a visitor can fake their address and dodge the limit.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(5).default(1),
+
+  // All attachments together may use this much disk (MB). A public demo
+  // without a limit could be filled up by anyone.
+  UPLOAD_TOTAL_LIMIT_MB: z.coerce.number().int().positive().default(2000),
+
+  // Max API requests per IP address per minute, all endpoints together. Far
+  // more than a person needs; stops a script from flooding the server.
+  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
+
+  // "true" ONLY for a public demo where many strangers share the same logins.
+  // Normally, reusing an old refresh token (likely stolen) logs that user out
+  // everywhere; with shared logins, one visitor would log out all the others.
+  SHARED_DEMO_LOGINS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+
   // Max login/register attempts per IP address per 15 minutes.
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
 

@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
+import { env } from '../src/config/env';
 import { prisma } from '../src/db/prisma';
 import { createUser, getRefreshCookie, resetDatabase, TEST_PASSWORD } from './helpers';
 
@@ -162,6 +163,20 @@ describe('refresh token flow', () => {
     expect(afterReuse.status).toBe(401);
   });
 
+  it('on a public demo with shared logins, an old token is refused but the other visitors stay logged in', async () => {
+    const old = await loginAndGetCookie();
+    const first = await request(app).post('/api/v1/auth/refresh').set('Cookie', `refresh_token=${old}`);
+    const otherVisitor = getRefreshCookie(first.headers['set-cookie'])!;
+    env.SHARED_DEMO_LOGINS = true;
+    try {
+      const replay = await request(app).post('/api/v1/auth/refresh').set('Cookie', `refresh_token=${old}`);
+      expect([replay.status, replay.body.error.code]).toEqual([401, 'REFRESH_TOKEN_REUSED']);
+      expect((await request(app).post('/api/v1/auth/refresh').set('Cookie', `refresh_token=${otherVisitor}`)).status).toBe(200);
+    } finally {
+      env.SHARED_DEMO_LOGINS = false;
+    }
+  });
+
   it('rejects an expired refresh token', async () => {
     const cookie = await loginAndGetCookie();
     await prisma.refreshToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
@@ -193,6 +208,14 @@ describe('POST /api/v1/auth/logout', () => {
 });
 
 describe('rate limiting', () => {
+  it('limits all API requests per minute, but never the health check', async () => {
+    const limited = createApp({ apiRateLimitPerMinute: 3 });
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push((await request(limited).get('/api/v1/projects')).status);
+    expect(statuses).toEqual([401, 401, 401, 429]);
+    expect((await request(limited).get('/api/v1/health')).status).toBe(200);
+  });
+
   it('blocks login attempts after the limit with 429', async () => {
     const limitedApp = createApp({ authRateLimitMax: 3 });
     const attempt = () => request(limitedApp).post('/api/v1/auth/login').send({ email: 'x@teamflow.example', password: 'wrong' });

@@ -342,6 +342,7 @@ export const operations: Operation[] = [
       409: 'Archived project or 20 files already',
       413: 'Over 10 MB',
       415: 'Type not allowed, or content does not match the name',
+      507: 'The storage limit for all attachments is reached',
     },
   },
   {

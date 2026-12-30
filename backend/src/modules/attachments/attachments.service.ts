@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { env } from '../../config/env';
 import { prisma } from '../../db/prisma';
 import { serializableTransaction } from '../../db/transaction';
 import { publish } from '../../events/bus';
@@ -33,6 +34,13 @@ export async function listAttachments(user: AuthUser, taskId: number) {
   return prisma.attachment.findMany({ where: { taskId }, select: attachmentFields, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
 }
 
+async function assertStorageLeft(db: Prisma.TransactionClient) {
+  const { _sum } = await db.attachment.aggregate({ _sum: { size: true } });
+  if ((_sum.size ?? 0) >= env.UPLOAD_TOTAL_LIMIT_MB * 1024 * 1024) {
+    throw new AppError(507, 'STORAGE_FULL', 'No storage left for attachments; delete some files first');
+  }
+}
+
 async function assertRoomForOneMore(db: Prisma.TransactionClient, taskId: number) {
   if ((await db.attachment.count({ where: { taskId } })) >= MAX_ATTACHMENTS_PER_TASK) {
     throw new AppError(409, 'TOO_MANY_ATTACHMENTS', `A task can have at most ${MAX_ATTACHMENTS_PER_TASK} attachments`);
@@ -45,6 +53,7 @@ export async function assertCanUpload(user: AuthUser, taskId: number) {
   const { projectStatus } = await assertTaskPermission(user, taskId, 'write');
   assertProjectWritable(projectStatus);
   await assertRoomForOneMore(prisma, taskId);
+  await assertStorageLeft(prisma);
 }
 
 // The file is already checked (type, size) and waiting in tmp/.

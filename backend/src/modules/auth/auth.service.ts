@@ -1,3 +1,4 @@
+import { env } from '../../config/env';
 import { prisma } from '../../db/prisma';
 import type { Role } from '../../generated/prisma/client';
 import { conflict, unauthorized } from '../../lib/errors';
@@ -80,11 +81,15 @@ export async function refresh(refreshToken: string | undefined) {
   }
 
   if (stored.revokedAt) {
-    // Reuse of an old token: log the user out everywhere.
-    await prisma.refreshToken.updateMany({
-      where: { userId: stored.userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    // Reuse of an old token: log the user out everywhere. (Not on a public
+    // demo with shared logins: "the user" is then many different visitors.
+    // The old token itself is refused either way.)
+    if (!env.SHARED_DEMO_LOGINS) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: stored.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
     throw unauthorized('Refresh token reuse detected; please log in again', 'REFRESH_TOKEN_REUSED');
   }
 
