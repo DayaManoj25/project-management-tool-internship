@@ -1,12 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { useAuth } from '../auth/auth-context'
-import { Logo } from '../components/Logo'
-import { ApiError } from '../lib/api'
-import { ThemeToggle } from '../theme/ThemeToggle'
-
-const input =
-  'mt-1.5 w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-ink placeholder:text-faint focus:border-accent focus:outline-none'
+import { AuthCard } from '../components/AuthCard'
+import { formError } from '../lib/api'
+import { authInput } from '../lib/form-styles'
 
 export function LoginPage() {
   const { state, login } = useAuth()
@@ -31,70 +28,59 @@ export function LoginPage() {
       await login(email, password)
     } catch (err) {
       // Show the backend's message ("Invalid email or password", "Too many attempts...")
-      setError(err instanceof ApiError ? err.message : 'Could not reach the server. Please try again.')
+      setError(formError(err))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center px-4">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
-      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-5 rounded-3xl border border-line bg-surface p-8 shadow-xl">
-        <div className="flex items-center gap-3">
-          <Logo size={40} />
-          <div>
-            <h1 className="text-xl font-semibold">TeamFlow</h1>
-            <p className="text-sm text-muted">Log in to your workspace</p>
-          </div>
-        </div>
-
-        {error && (
-          <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-            {error}
+    <AuthCard
+      subtitle="Log in to your workspace"
+      error={error}
+      submitLabel={submitting ? 'Logging in…' : 'Log in'}
+      submitting={submitting}
+      onSubmit={(e) => void handleSubmit(e)}
+      footer={
+        <>
+          <p>
+            New here?{' '}
+            <Link to="/register" state={location.state} className="font-medium text-accent hover:underline">
+              Create an account
+            </Link>
           </p>
-        )}
+          {/* Seeded fake demo accounts (see README), to make trying the app easy */}
+          <p>
+            Demo: <code className="text-ink">leo@teamflow.example</code> / <code className="text-ink">Password123!</code>
+          </p>
+        </>
+      }
+    >
+      <label className="block text-sm">
+        <span className="font-medium">Email</span>
+        <input
+          type="email"
+          required
+          autoFocus
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@teamflow.example"
+          className={authInput}
+        />
+      </label>
 
-        <label className="block text-sm">
-          <span className="font-medium">Email</span>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@teamflow.example"
-            className={input}
-          />
-        </label>
-
-        <label className="block text-sm">
-          <span className="font-medium">Password</span>
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={input}
-          />
-        </label>
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-xl bg-accent-bg px-3 py-2.5 font-medium text-white hover:bg-accent-bg-hover disabled:opacity-60"
-        >
-          {submitting ? 'Logging in…' : 'Log in'}
-        </button>
-
-        {/* Seeded fake demo accounts (see README), to make trying the app easy */}
-        <p className="text-center text-xs text-muted">
-          Demo: <code className="text-ink">leo@teamflow.example</code> / <code className="text-ink">Password123!</code>
-        </p>
-      </form>
-    </div>
+      <label className="block text-sm">
+        <span className="font-medium">Password</span>
+        <input
+          type="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className={authInput}
+        />
+      </label>
+    </AuthCard>
   )
 }

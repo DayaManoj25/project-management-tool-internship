@@ -47,6 +47,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'authenticated', user })
   }, [])
 
+  const register = useCallback(async (name: string, email: string, password: string) => {
+    const user = await authApi.register(name, email, password)
+    setState({ status: 'authenticated', user })
+  }, [])
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout()
@@ -58,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // useMemo: same object between renders unless something changed, so
   // components using the context don't re-render for nothing
-  const value = useMemo(() => ({ state, login, logout }), [state, login, logout])
+  const value = useMemo(() => ({ state, login, register, logout }), [state, login, register, logout])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

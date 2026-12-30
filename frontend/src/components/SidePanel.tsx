@@ -1,8 +1,9 @@
 import { X } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 // A panel that slides in from the right (Team Board member tasks, task editor).
-// A labelled dialog; Escape or the X button closes it.
+// A labelled dialog; Escape or the X button closes it, and the keyboard focus
+// goes back to where it was (usually the button that opened the panel).
 export function SidePanel({
   title,
   icon,
@@ -14,6 +15,14 @@ export function SidePanel({
   onClose: () => void
   children: ReactNode
 }) {
+  // Remembered during the first render, before anything inside takes the focus
+  const [opener] = useState(() => document.activeElement)
+  useEffect(() => {
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus()
+    }
+  }, [opener])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)

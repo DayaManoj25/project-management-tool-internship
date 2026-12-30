@@ -29,6 +29,15 @@ export class ApiError extends Error {
   }
 }
 
+// The message to show above a form. For invalid input the server lists every
+// problem in `details`; those say more than its general "Validation failed".
+export function formError(err: unknown): string {
+  if (!(err instanceof ApiError)) return 'Could not reach the server. Please try again.'
+  const details = Array.isArray(err.details) ? (err.details as { message?: string }[]) : []
+  const messages = details.map((d) => d.message).filter(Boolean)
+  return messages.length > 0 ? messages.join('. ') : err.message
+}
+
 let accessToken: string | null = null
 let onSessionExpired: (() => void) | null = null
 let refreshInFlight: Promise<string | null> | null = null
@@ -140,6 +149,16 @@ export async function login(email: string, password: string): Promise<User> {
   const data = await api<{ user: User; accessToken: string }>('/auth/login', {
     method: 'POST',
     body: { email, password },
+  })
+  accessToken = data.accessToken
+  return data.user
+}
+
+// Sign up: the answer is a full session, like a login
+export async function register(name: string, email: string, password: string): Promise<User> {
+  const data = await api<{ user: User; accessToken: string }>('/auth/register', {
+    method: 'POST',
+    body: { name, email, password },
   })
   accessToken = data.accessToken
   return data.user

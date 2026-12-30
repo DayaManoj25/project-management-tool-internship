@@ -1016,3 +1016,205 @@ describe('background jobs page', () => {
     expect(screen.queryByRole('link', { name: 'Background jobs' })).not.toBeInTheDocument()
   })
 })
+
+describe('sign up', () => {
+  const fill = async (user: ReturnType<typeof userEvent.setup>, password = 'long-enough-1') => {
+    await user.type(await screen.findByLabelText('Name'), 'Nia New')
+    await user.type(screen.getByLabelText('Email'), 'nia@example.com')
+    await user.type(screen.getByLabelText('Password'), password)
+    await user.click(screen.getByRole('button', { name: 'Sign up' }))
+  }
+
+  it('is reachable from the login page, creates the account and logs you in', async () => {
+    const user = userEvent.setup()
+    const backend = fakeBackend({
+      'POST /auth/refresh': () => json(401, {}),
+      'POST /auth/register': () => json(201, { user: { ...leo, id: 20, name: 'Nia New', email: 'nia@example.com' }, accessToken: 'token' }),
+      'GET /projects?pageSize=100': () => json(200, { projects: [], page: 1, pageSize: 100, total: 0 }),
+    })
+    renderApp('/projects')
+    await user.click(await screen.findByRole('link', { name: 'Create an account' }))
+    await fill(user)
+
+    expect(await screen.findByRole('heading', { name: 'Your projects' })).toBeInTheDocument()
+    expect(await screen.findByText(/You are not in any project yet/)).toBeInTheDocument()
+    const sent = backend.calls.find((c) => c.path === '/auth/register')
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ name: 'Nia New', email: 'nia@example.com', password: 'long-enough-1' })
+    // logged in with the new session: the next request carries its token
+    const next = backend.calls.find((c) => c.path === '/projects?pageSize=100')
+    expect(new Headers(next?.init.headers).get('Authorization')).toBe('Bearer token')
+  })
+
+  it('never sends a new account to a board remembered from someone else (it would be "not found")', async () => {
+    const user = userEvent.setup()
+    fakeBackend({
+      'POST /auth/refresh': () => json(401, {}),
+      'POST /auth/register': () => json(201, { user: { ...leo, id: 20 }, accessToken: 'token' }),
+      'GET /projects?pageSize=100': () => json(200, { projects: [], page: 1, pageSize: 100, total: 0 }),
+    })
+    renderApp('/projects/1') // not logged in: login page, remembering the board
+    await user.click(await screen.findByRole('link', { name: 'Create an account' }))
+    await fill(user)
+    expect(await screen.findByRole('heading', { name: 'Your projects' })).toBeInTheDocument()
+  })
+
+  it('shows why the server refused: email taken, or every invalid field', async () => {
+    const user = userEvent.setup()
+    let answer = json(409, { error: { code: 'EMAIL_TAKEN', message: 'An account with this email already exists' } })
+    fakeBackend({ 'POST /auth/refresh': () => json(401, {}), 'POST /auth/register': () => answer })
+    renderApp('/register')
+    await fill(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('An account with this email already exists')
+
+    answer = json(400, {
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed',
+        details: [{ message: 'Name is required' }, { message: 'Password must be at most 72 bytes' }],
+      },
+    })
+    await user.click(screen.getByRole('button', { name: 'Sign up' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Name is required. Password must be at most 72 bytes'))
+  })
+})
+
+describe('creating a project', () => {
+  const maya: User = { ...leo, id: 2, name: 'Maya Fernandes', email: 'maya@teamflow.example', role: 'MANAGER' }
+  const session = (user: User) => ({
+    'POST /auth/refresh': () => json(200, { accessToken: 'token' }),
+    'GET /auth/me': () => json(200, { user }),
+    ...projectRoutes,
+  })
+  const workspaces = [
+    { id: 7, name: 'Marketing', owner: { id: 3, name: 'Omar Haddad' } }, // she only works in this one
+    { id: 5, name: 'Engineering', owner: { id: 2, name: 'Maya Fernandes' } },
+  ]
+  const board = {
+    'GET /projects/30': () => json(200, { project: { ...website, id: 30, name: 'Billing', members: [], _count: { tasks: 0 } } }),
+    'GET /projects/30/tasks': () => json(200, { tasks: [] }),
+  }
+
+  it('offers only your own workspaces, then opens the new board', async () => {
+    const user = userEvent.setup()
+    const backend = fakeBackend({
+      ...session(maya),
+      ...board,
+      'GET /workspaces': () => json(200, { workspaces }),
+      'POST /projects': () => json(201, { project: { id: 30 } }),
+    })
+    renderApp('/projects')
+    await user.click(await screen.findByRole('button', { name: 'New project' }))
+    const panel = await screen.findByRole('dialog', { name: 'New project' })
+    const select = await within(panel).findByLabelText('Workspace')
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Engineering', 'New workspace…'])
+    await user.type(within(panel).getByLabelText('Project name'), 'Billing')
+    await user.click(within(panel).getByRole('button', { name: 'Create project' }))
+
+    expect(await screen.findByRole('heading', { name: 'Billing' })).toBeInTheDocument()
+    const sent = backend.calls.find((c) => c.method === 'POST' && c.path === '/projects')
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ workspaceId: 5, name: 'Billing' })
+  })
+
+  it('creates a new workspace on the way, and only once when the project is refused first', async () => {
+    const user = userEvent.setup()
+    let existing = [workspaces[1]!]
+    let refuse = true
+    const backend = fakeBackend({
+      ...session(maya),
+      ...board,
+      'GET /workspaces': () => json(200, { workspaces: existing }),
+      'POST /workspaces': () => {
+        const finance = { id: 9, name: 'Finance', owner: { id: 2, name: 'Maya Fernandes' } }
+        existing = [...existing, finance]
+        return json(201, { workspace: finance })
+      },
+      'POST /projects': () =>
+        refuse ? json(500, { error: { code: 'INTERNAL', message: 'Something went wrong' } }) : json(201, { project: { id: 30 } }),
+    })
+    renderApp('/projects')
+    await user.click(await screen.findByRole('button', { name: 'New project' }))
+    await user.selectOptions(await screen.findByLabelText('Workspace'), 'New workspace…')
+    await user.type(screen.getByLabelText('Workspace name'), 'Finance')
+    await user.type(screen.getByLabelText('Project name'), 'Billing')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+
+    refuse = false
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+    expect(await screen.findByRole('heading', { name: 'Billing' })).toBeInTheDocument()
+    expect(backend.count('POST', '/workspaces')).toBe(1)
+    const sent = backend.calls.filter((c) => c.method === 'POST' && c.path === '/projects').at(-1)
+    expect(JSON.parse(String(sent?.init.body))).toEqual({ workspaceId: 9, name: 'Billing' })
+  })
+
+  it('sends nothing for a name of only spaces, and asks before throwing away what you typed', async () => {
+    const user = userEvent.setup()
+    const backend = fakeBackend({ ...session(maya), 'GET /workspaces': () => json(200, { workspaces: [] }) })
+    renderApp('/projects')
+    const button = await screen.findByRole('button', { name: 'New project' })
+    await user.click(button)
+    const name = await screen.findByLabelText('Project name')
+    expect(name).toHaveFocus()
+    await user.type(name, '   ')
+    await user.type(screen.getByLabelText('Workspace name'), 'Finance')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a project name')
+    expect(backend.count('POST', '/workspaces')).toBe(0)
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument() // "no": still there
+    confirm.mockReturnValue(true)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(button).toHaveFocus() // keyboard users continue where they were
+  })
+
+  it('stays open while saving, so one project cannot become two', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true) // even "yes, discard" must not close it now
+    let finish: (response: Response) => void = () => {}
+    const backend = fakeBackend({
+      ...session(maya),
+      ...board,
+      'GET /workspaces': () => json(200, { workspaces }),
+      'POST /projects': () => new Promise<Response>((resolve) => (finish = resolve)),
+    })
+    renderApp('/projects')
+    await user.click(await screen.findByRole('button', { name: 'New project' }))
+    await user.type(await screen.findByLabelText('Project name'), 'Billing{Enter}')
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'New project' })).toBeInTheDocument()
+    finish(json(201, { project: { id: 30 } }))
+    expect(await screen.findByRole('heading', { name: 'Billing' })).toBeInTheDocument()
+    expect(backend.count('POST', '/projects')).toBe(1)
+  })
+
+  it('offers a retry instead of the form when the workspaces cannot be loaded', async () => {
+    const user = userEvent.setup()
+    let down = true
+    fakeBackend({
+      ...session(maya),
+      'GET /workspaces': () =>
+        down ? json(500, { error: { code: 'INTERNAL', message: 'Something went wrong' } }) : json(200, { workspaces }),
+    })
+    renderApp('/projects')
+    await user.click(await screen.findByRole('button', { name: 'New project' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your workspaces')
+    expect(screen.queryByLabelText('Workspace name')).not.toBeInTheDocument()
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByLabelText('Workspace')).toHaveDisplayValue('Engineering')
+  })
+
+  it('has no button for members', async () => {
+    fakeBackend(session(leo))
+    renderApp('/projects')
+    await screen.findByText('Website Redesign')
+    expect(screen.queryByRole('button', { name: 'New project' })).not.toBeInTheDocument()
+  })
+})

@@ -32,6 +32,12 @@ export interface Label {
   color: string
 }
 
+export interface Workspace {
+  id: number
+  name: string
+  owner: { id: number; name: string }
+}
+
 export interface ProjectListItem {
   id: number
   name: string

@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OrgChartPage } from './pages/OrgChartPage'
 import { ProjectsPage } from './pages/ProjectsPage'
+import { RegisterPage } from './pages/RegisterPage'
 import { TeamBoardPage } from './pages/TeamBoardPage'
 import { TeamsPage } from './pages/TeamsPage'
 import { RealtimeProvider } from './realtime/RealtimeProvider'
@@ -25,6 +26,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
       {/* Everything inside needs a logged-in user, shares the sidebar, and
           gets live updates (one Socket.IO connection, closed on logout) */}
       <Route
