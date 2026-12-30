@@ -18,6 +18,17 @@ A containerized project and team management platform: projects, kanban tasks, te
 
 All names and data in the screenshots are made-up demo data.
 
+## Problem statement
+
+In many companies, tasks live in one tool, the team list in a spreadsheet, and leave requests in emails. No one sees the whole picture, which causes everyday problems:
+
+- **Work is assigned to people who are away,** because the person assigning it can't see approved leave.
+- **Managers can't see the workload:** who has too much, who is free, and what is overdue.
+- **Leave is slow and error-prone** when requests, approvals and remaining days are tracked by hand.
+- **Changes get lost:** people work from an outdated board, and nobody knows who changed what.
+
+TeamFlow brings projects, tasks, teams and leave together in one place, so each part can use the others: assigning a task warns you if that person will be on leave, and the Team Board shows everyone's status and workload side by side.
+
 ## Features
 
 - **Kanban boards:** drag and drop, subtasks, labels, priorities, comments with @mentions, file attachments
