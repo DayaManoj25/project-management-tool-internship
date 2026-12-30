@@ -15,6 +15,9 @@ module.exports = {
   // Runs before EACH test file: point the app at the test database
   setupFiles: ['<rootDir>/test/setup-env.ts'],
   collectCoverageFrom: ['src/**/*.ts', '!src/generated/**', '!src/server.ts', '!src/worker.ts', '!src/types/**'],
+  // On GitHub, failed tests also become annotations on the commit: the name and
+  // message are visible without opening (or being allowed to open) the log.
+  reporters: process.env.GITHUB_ACTIONS ? ['default', ['github-actions', { silent: false }]] : ['default'],
   // `npm run test:coverage` (CI) FAILS if coverage drops below these. The
   // spec asks for 70%+; we're at ~97% statements / ~90% branches, so the bar
   // sits a little under that: a real drop fails the build, small changes don't.

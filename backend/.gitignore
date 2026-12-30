@@ -5,3 +5,5 @@ uploads/
 .env
 
 /src/generated/prisma
+# CI test output
+test-output.log

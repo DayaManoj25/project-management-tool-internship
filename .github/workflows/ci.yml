@@ -73,7 +73,12 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint # oxlint, type-aware (floating promises, misused promises...)
       - run: npm run format:check # Prettier: fails if a file isn't formatted
-      - run: npm run test:coverage # fails below the coverage thresholds in jest.config.js
+      - name: Tests with coverage # fails below the coverage thresholds in jest.config.js
+        shell: bash # with pipefail: a failing test run isn't hidden by `tee`
+        run: npm run test:coverage 2>&1 | tee test-output.log
+      - name: Say why the tests failed
+        if: failure() && hashFiles('backend/test-output.log') != ''
+        run: grep -E "^Tests:|^Test Suites:|threshold|✕|did not exit" test-output.log | head -20 | sed 's/^ */::error title=Backend tests::/'
 
   frontend:
     name: Frontend (lint + tests + build)
