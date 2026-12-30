@@ -15,6 +15,3 @@ services:
         sync: false # asked once when you create it; never stored in the repository
       - key: JWT_ACCESS_SECRET
         generateValue: true
-      # Render's own proxies + Nginx in the container
-      - key: TRUST_PROXY_HOPS
-        value: "3"

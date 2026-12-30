@@ -6,6 +6,10 @@ A containerized project and team management platform: projects, kanban tasks, te
 
 > Built as my internship project at **Dzine Technologies**.
 
+### 🔗 Live demo: **[teamflow-hiob.onrender.com](https://teamflow-hiob.onrender.com)**
+
+Log in as `maya@teamflow.example` (manager) or `leo@teamflow.example` (member), password `Password123!`. It runs on free hosting and sleeps when nobody visits, so **the first page can take about a minute**. Open it in two windows with two accounts to see changes appear live.
+
 **Stack:** React 19 · TypeScript · Tailwind · Express 5 · PostgreSQL 16 · Prisma · Redis · BullMQ · Socket.IO · Docker Compose · Nginx · GitHub Actions
 
 ![Kanban board with live updates](docs/screenshots/board.png)

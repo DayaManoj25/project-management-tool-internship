@@ -3,6 +3,7 @@
 # site soonest. If any part stops, the container stops and the host restarts it.
 set -euo pipefail
 : "${DATABASE_URL:?set DATABASE_URL}" "${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET}"
+export TRUST_PROXY_HOPS=1 # Nginx passes on exactly one address: the visitor's (nginx-main.conf)
 export REDIS_URL=redis://127.0.0.1:6379 UPLOAD_DIR=/app/uploads COOKIE_SECURE=true
 export SHARED_DEMO_LOGINS="${SHARED_DEMO_LOGINS:-true}" UPLOAD_TOTAL_LIMIT_MB="${UPLOAD_TOTAL_LIMIT_MB:-100}"
 # Two Node programs share 512 MB: keep each one's memory small
@@ -14,7 +15,7 @@ trap stop TERM INT
 
 # The same site rules as everywhere else; only the port and the API's address differ
 sed -e "s/listen 80;/listen $WEB_PORT;/" -e 's#http://backend:4000#http://127.0.0.1:4000#' \
-    -e 's#/etc/nginx/snippets/#/etc/teamflow/#' /etc/teamflow/nginx.conf > /tmp/site.conf
+    -e 's#$proxy_add_x_forwarded_for#$visitor_ip#' -e 's#/etc/nginx/snippets/#/etc/teamflow/#' /etc/teamflow/nginx.conf > /tmp/site.conf
 
 rm -f /tmp/reset-demo
 node prepare-db.cjs
