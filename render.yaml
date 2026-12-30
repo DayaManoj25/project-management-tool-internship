@@ -8,6 +8,8 @@ services:
     region: singapore
     dockerfilePath: ./deploy/render/Dockerfile
     dockerContext: .
+    # A new version goes live only after all GitHub checks have passed
+    autoDeployTrigger: checksPass
     # Answered without the database, so Render's checks don't keep Neon awake
     healthCheckPath: /api/docs/openapi.json
     envVars:

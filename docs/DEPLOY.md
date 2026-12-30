@@ -15,7 +15,7 @@ Two ways, both free to start with:
 2. **App:** sign up at Render with GitHub. Choose **New → Blueprint**, select this repository, and paste the connection string as `DATABASE_URL`. Render reads the rest from [`render.yaml`](../render.yaml) and creates the login secret itself.
 3. Wait for the first build (5-10 minutes). The address is shown at the top, like `https://teamflow-xxxx.onrender.com`.
 
-Every push to `main` puts the new version online. Limits of this version: uploaded files disappear when the service sleeps or restarts, the demo data starts fresh when it is more than 6 hours old at start-up, and scheduled jobs run only while it is awake (admins can use **Run now**).
+Every push to `main` puts the new version online once all GitHub checks have passed; if one fails, the old version stays online. Limits of this version: uploaded files disappear when the service sleeps or restarts, the demo data starts fresh when it is more than 6 hours old at start-up, and scheduled jobs run only while it is awake (admins can use **Run now**).
 
 ## Your own server
 
