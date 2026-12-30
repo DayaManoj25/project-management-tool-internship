@@ -33,7 +33,7 @@ export const JOBS = {
 export type JobName = keyof typeof JOBS;
 export const isJobName = (name: string): name is JobName => Object.hasOwn(JOBS, name);
 
-// Failed jobs are retried 3 times, waiting 10 s, 20 s, 40 s (exponential
+// A failing job gets 3 attempts in total, waiting 10 s, then 20 s (exponential
 // backoff: a database blip has time to recover). That's only safe because
 // every job is IDEMPOTENT (dedupe keys, ON CONFLICT DO NOTHING).
 // Old results are trimmed so Redis doesn't grow forever.
