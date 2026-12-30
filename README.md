@@ -4,6 +4,8 @@
 
 A containerized project and team management platform: projects, kanban tasks, team boards, and leave management.
 
+> Built as my internship project at **Dzine Technologies**.
+
 **Stack:** React 19 · TypeScript · Tailwind · Express 5 · PostgreSQL 16 · Prisma · Redis · BullMQ · Socket.IO · Docker Compose · Nginx · GitHub Actions
 
 ![Kanban board with live updates](docs/screenshots/board.png)
