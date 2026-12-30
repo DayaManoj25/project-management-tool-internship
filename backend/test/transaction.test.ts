@@ -42,15 +42,19 @@ describe('serializableTransaction', () => {
     expect(calls).toBe(2);
   });
 
-  it('gives up after 3 attempts with 409 CONCURRENT_UPDATE', async () => {
+  it('waits a little longer before each retry, and gives up after 5 attempts with 409 CONCURRENT_UPDATE', async () => {
     let calls = 0;
+    const started = Date.now();
     await expect(
       serializableTransaction(async () => {
         calls++;
         throw serializationFailure();
       }),
     ).rejects.toMatchObject({ statusCode: 409, code: 'CONCURRENT_UPDATE' });
-    expect(calls).toBe(3);
+    expect(calls).toBe(5);
+    // At least half of 10 + 20 + 40 + 80 ms (the waits are random within limits).
+    // Without waits, all attempts could collide with the same transaction.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(70);
   });
 
   it('does not retry ordinary errors', async () => {

@@ -28,7 +28,17 @@ function isRetryableConflict(err: unknown): boolean {
 // a transaction when that can't be guaranteed. The standard way to use
 // serializable isolation is to simply RETRY the aborted transaction: the retry
 // sees the other transaction's committed changes and decides again.
-export async function serializableTransaction<T>(work: (tx: Tx) => Promise<T>, maxAttempts = 3): Promise<T> {
+//
+// Before each retry, WAIT a little (about 10, 20, 40, 80 ms). Retrying at once
+// can collide with the same transaction again and again while it is still
+// finishing, and use up every attempt within a few milliseconds. The wait is
+// slightly random ("jitter"), so two losers don't wake up together and
+// collide with each other.
+const BASE_DELAY_MS = 10;
+const backoff = (attempt: number) =>
+  new Promise((resolve) => setTimeout(resolve, BASE_DELAY_MS * 2 ** (attempt - 1) * (0.5 + Math.random())));
+
+export async function serializableTransaction<T>(work: (tx: Tx) => Promise<T>, maxAttempts = 5): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await prisma.$transaction(work, {
@@ -39,6 +49,7 @@ export async function serializableTransaction<T>(work: (tx: Tx) => Promise<T>, m
       if (attempt >= maxAttempts) {
         throw conflict('Another change happened at the same time; please try again', 'CONCURRENT_UPDATE');
       }
+      await backoff(attempt);
     }
   }
 }
