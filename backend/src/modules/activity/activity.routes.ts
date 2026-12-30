@@ -7,7 +7,7 @@ import { assertProjectPermission } from '../projects/project.permissions';
 import { assertTaskPermission } from '../tasks/task.permissions';
 import { myActivity, projectActivity, taskActivity } from './activity.service';
 
-const pageQuery = z.object(paginationFields);
+export const pageQuery = z.object(paginationFields);
 
 // Activity feeds (newest first, paginated). Mounted at /api/v1; authenticate
 // is added per route so unknown /api/v1/... URLs still answer 404, not 401.

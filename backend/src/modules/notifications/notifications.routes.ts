@@ -5,7 +5,7 @@ import { authenticate } from '../../middleware/authenticate';
 import { parseOrThrow } from '../../middleware/validate';
 import { listNotifications, markAllRead, markRead } from './notifications.service';
 
-const listQuery = z.object({
+export const listQuery = z.object({
   unreadOnly: z
     .enum(['true', 'false'])
     .default('false')

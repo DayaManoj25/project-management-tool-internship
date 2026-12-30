@@ -10,7 +10,7 @@ import { parseOrThrow } from '../../middleware/validate';
 // (handy for demos and for "the 08:00 run failed, run it again").
 // The API only ADDS a job to the queue; the worker process runs it.
 
-const runBody = z.object({ year: z.number().int().min(2000).max(2100).optional() }).strict();
+export const runBody = z.object({ year: z.number().int().min(2000).max(2100).optional() }).strict();
 
 function queueOrThrow() {
   const queue = jobsQueue();

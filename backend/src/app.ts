@@ -2,8 +2,10 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { prisma } from './db/prisma';
+import { buildOpenApiDocument } from './docs/openapi';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestLogger } from './middleware/request-logger';
 import { createAuthRouter } from './modules/auth/auth.routes';
@@ -77,6 +79,15 @@ export function createApp(options: AppOptions = {}) {
       res.status(503).json({ status: 'error', database: 'down', timestamp: new Date().toISOString() });
     }
   });
+
+  // API documentation (OpenAPI 3.1): an interactive page at /api/docs, the
+  // raw document at /api/docs/openapi.json (import it into Postman etc.).
+  // Through Nginx/Vite it lives under /api/ like everything else.
+  const openApiDocument = buildOpenApiDocument();
+  app.get('/api/docs/openapi.json', (_req, res) => {
+    res.json(openApiDocument);
+  });
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument, { customSiteTitle: 'TeamFlow API docs' }));
 
   // Feature modules, each with its own router
   app.use('/api/v1/auth', createAuthRouter({ rateLimitMax: options.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }));
